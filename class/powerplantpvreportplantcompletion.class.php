@@ -381,9 +381,7 @@ class PowerPlantPVReportPlantCompletion
 		if (!is_array($signatures)) {
 			throw new RuntimeException(self::DATABASE);
 		}
-		$required = PowerPlantPVReportParts::roles(PowerPlantPVReportParts::FINAL_CODE, $report->technicalSignatureEnabled());
-		$final = $signatures[PowerPlantPVReportParts::FINAL_CODE] ?? array();
-		return !PowerPlantPVReportParts::unsignedParts($signatures) && !array_diff_key($required, $final);
+		return PowerPlantPVReportParts::hasFinalApprovals($signatures, $report->technicalSignatureEnabled());
 	}
 
 	/** Native scheduled-job entry point. The job's user does not authorize plant changes. */

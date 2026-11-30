@@ -462,6 +462,17 @@ class PowerPlantPVReportParts
 	}
 
 	/**
+	 * @param array<string,array<string,stdClass>> $signatures Active signatures indexed by part and role
+	 */
+	public static function hasFinalApprovals(array $signatures, bool $technicalSignatureEnabled): bool
+	{
+		$required = self::roles(self::FINAL_CODE, $technicalSignatureEnabled);
+		$final = $signatures[self::FINAL_CODE] ?? array();
+
+		return !self::unsignedParts($signatures) && !array_diff_key($required, $final);
+	}
+
+	/**
 	 * Return true once the complete report has been validated.
 	 *
 	 * @param	array<string,array<string,stdClass>>	$signatures	Signatures

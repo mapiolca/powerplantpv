@@ -1102,7 +1102,8 @@ if (is_array($tree) && empty($tree['can_generate'])) {
 	print '</form>';
 
 	print '<div class="center powerplantpv-report-actions" id="powerplantpv-report-signatures">';
-	if ($reportFetch > 0 && !$treeIsParts && $report->isSaved() && !$snapshotNeedsRebuild && !$thirdPartySigned && $permissiontowrite) {
+	$clientSignaturesAvailable = !$treeIsParts || PowerPlantPVReportParts::hasFinalApprovals($partSignatures, $report->technicalSignatureEnabled());
+	if ($reportFetch > 0 && $clientSignaturesAvailable && $report->isSaved() && !$snapshotNeedsRebuild && !$thirdPartySigned && $permissiontowrite) {
 		$signatureUrl = powerplantpvReportGetInterventionOnlineSignatureUrl($intervention);
 		if ($signatureUrl !== '') {
 			print dolGetButtonAction($langs->trans('PowerPlantPVReportSignButton'), '', 'default', $signatureUrl);
