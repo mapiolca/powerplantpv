@@ -1,5 +1,10 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.10.4 — À publier
+
+- Correction des rappels de maintenance renvoyés toutes les cinq minutes lorsque le cron s’arrêtait après expédition. Les envois sont enregistrés par destinataire et Dolibarr gère les fréquences hebdomadaire et mensuelle.
+- Conversion automatique des tâches existantes réglées sur cinq minutes à l’actualisation du module ou au prochain passage du travail quotidien de maintenance. Les tâches conservent leur état et les échéances passées ne sont pas rejouées par la migration.
+
 ## 1.10.3 — 2026-11-26
 
 - Le menu « Créer » des commandes clients clôturées propose « Créer centrale PV » lorsque la commande contient du matériel photovoltaïque éligible. La centrale reprend le matériel de la commande.

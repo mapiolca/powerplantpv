@@ -33,6 +33,12 @@ Enregistrez le brouillon pour visualiser la topologie dans le rapport et renseig
 
 Un conflit affiche **À vérifier** dans le rapport. Les autres centrales restent traitées et la signature reste acquise. Pour une erreur technique, le bouton **Relancer le transfert** réessaie le même complément avec les contrôles d'accès et de composition d'origine.
 
+## Maintenance reminders
+
+PowerPlantPV 1.10.4 converts existing five-minute tasks to the native weekly and monthly frequencies when the module is refreshed in an entity. For a file-only update, the existing daily maintenance job also applies the conversion when it next runs. The conversion keeps the tasks' activation states, skips overdue occurrences and leaves other frequencies in place. The settings show the next execution for each enabled reminder.
+
+If a previous run sent mail and stopped before recording it, verify delivery before manually replaying it. Dolibarr controls recurrence and schedules the next regular occurrence after an SMTP failure. Monthly dates on the 29th, 30th or 31st may roll into the following month when the target month has fewer days.
+
 ## Maintenance reports — 1.8
 
 The development branch adds installed inverter markers and identification, frozen report identities,

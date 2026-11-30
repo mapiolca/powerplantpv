@@ -52,6 +52,8 @@ jobs:
           php powerplantpv/test/report_plant_completion.php dolibarr/htdocs
           php powerplantpv/test/residential_report.php dolibarr/htdocs
           php powerplantpv/test/autocontrol_report_workflow.php dolibarr/htdocs powerplantpv
+      - name: Maintenance reminder scheduling and duplicate prevention
+        run: php powerplantpv/test/maintenance_reminder_schedule.php dolibarr/htdocs
       - name: Native contracts with simulated schema and PDF capture
         run: php powerplantpv/test/inverter_maintenance_native.php dolibarr/htdocs powerplantpv
       - name: Visual PDF rendered with the core TCPDF
