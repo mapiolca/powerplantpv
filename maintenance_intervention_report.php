@@ -1510,10 +1510,24 @@ function powerplantpvReportFindMissingRequiredFields($reportId, $onlySectionIds 
 		return -1;
 	}
 
+	$sectionObject = new PowerPlantPVReportSection($db);
+	$sections = $sectionObject->fetchAllByReport((int) $reportId);
+	if (!is_array($sections)) {
+		return -1;
+	}
+	// Historical fields without a snapshot section are absent from the form.
+	$sectionIds = array_fill_keys(array_map(static fn ($section) => (int) $section->id, $sections), true);
+	if (is_array($onlySectionIds)) {
+		$sectionIds = array_intersect_key($sectionIds, $onlySectionIds);
+	}
+
 	$missing = array();
 	$connections = $connectionConflicts = array();
 	foreach ($fields as $field) {
 		$sectionId = (int) $field->fk_report_section;
+		if (!isset($sectionIds[$sectionId])) {
+			continue;
+		}
 		if ($field->field_code === 'RES_CONNECTION') {
 			$connections[$sectionId] = (string) $field->value_text;
 		} elseif ($field->field_code === 'RES_CONNECTION_HISTORY' && trim((string) $field->value_text) !== '') {
@@ -1522,13 +1536,13 @@ function powerplantpvReportFindMissingRequiredFields($reportId, $onlySectionIds 
 	}
 	foreach ($fields as $field) {
 		$sectionId = (int) $field->fk_report_section;
+		if (!isset($sectionIds[$sectionId])) {
+			continue;
+		}
 		$isRequired = !empty($field->is_required)
 			|| ($field->field_code === 'RES_CONNECTION_WIFI' && ($connections[$sectionId] ?? '') === 'WIFI')
 			|| ($field->field_code === 'RES_CONNECTION' && isset($connectionConflicts[$sectionId]));
 		if (!$isRequired) {
-			continue;
-		}
-		if (is_array($onlySectionIds) && empty($onlySectionIds[(int) $field->fk_report_section])) {
 			continue;
 		}
 		if (!empty($field->readonly) || (int) $field->visible_form <= 0 || PowerPlantPVReportPresentation::isRetiredProductionField((string) $field->field_code)
