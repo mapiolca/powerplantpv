@@ -25,6 +25,12 @@
 
 Other external modules are available on [Dolistore.com](https://www.dolistore.com).
 
+## Maintenance reminders
+
+After installing the reminder scheduling fix, save the maintenance reminder settings once in each affected entity to apply the native weekly and monthly frequencies to existing tasks. The settings then show the next execution for each enabled reminder.
+
+If a previous run sent mail and stopped before recording it, verify the deliveries and choose the next intended date before saving. Dolibarr controls recurrence and schedules the next regular occurrence after an SMTP failure. Monthly dates on the 29th, 30th or 31st may roll into the following month when the target month has fewer days.
+
 ## Maintenance reports — 1.8
 
 The development branch adds installed inverter markers and identification, frozen report identities,
