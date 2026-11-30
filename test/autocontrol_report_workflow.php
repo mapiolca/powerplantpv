@@ -162,6 +162,38 @@ file_put_contents($directory.'/part-AC1-technician.png', 'stage');
 file_put_contents($directory.'/part-AC2-technician.png', 'another stage');
 file_put_contents($directory.'/part-FINAL-technical.png', 'final approval');
 
+require_once $module.'/class/powerplantpvreportplantcompletion.class.php';
+$completion = new PowerPlantPVReportPlantCompletion($db);
+$signatureStatuses = PowerPlantPVReport::interventionSignatureStatuses();
+$clientSignature = $signatureStatuses['STATUS_SIGNED_RECEIVER'];
+$conf->global->POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE = 1;
+$check(!$completion->isReady($report, $clientSignature), 'Client signature and incomplete stages cannot transfer');
+$db->pdo->beginTransaction();
+foreach (PowerPlantPVReportParts::unsignedParts($parts->fetchSignatures($report)) as $code) {
+	$stmt = $db->pdo->prepare('INSERT INTO workflow_powerplantpv_report_part_signature VALUES (NULL, 1, 9, ?, ?, 21, ?, ?)');
+	$stmt->execute(array($code, 'technician', 'A', '2026-11-24 10:30:00'));
+}
+$db->pdo->exec("INSERT INTO workflow_powerplantpv_report_part_signature VALUES
+	(NULL, 1, 9, 'FINAL', 'works_manager', 25, 'D', '2026-11-24 10:40:00')");
+$check(!$completion->isReady($report, $clientSignature), 'The final business signature is required');
+$db->pdo->exec("INSERT INTO workflow_powerplantpv_report_part_signature VALUES
+	(NULL, 1, 9, 'FINAL', 'business_manager', 26, 'E', '2026-11-24 10:50:00')");
+$check(!$completion->isReady($report, 0) && $completion->isReady($report, $clientSignature),
+	'All stages and approvals allow transfer only with the client signature');
+$db->pdo->exec("UPDATE workflow_powerplantpv_report_part_signature SET signer_role = 'archived-technical' WHERE rowid = 3");
+$check(!$completion->isReady($report, $clientSignature), 'An archived technical approval cannot authorize transfer');
+$conf->global->POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE = 0;
+$check($completion->isReady($report, $clientSignature), 'The technical approval is optional when disabled');
+$db->pdo->rollBack();
+unset($conf->global->POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE);
+
+$residentialReport = clone $report;
+$residentialReport->report_template_code = PowerPlantPVReportTemplate::CODE_RESIDENTIAL;
+$residentialReport->fk_user_technician_sign = 21;
+$check(!$completion->isReady($residentialReport, $clientSignature)
+	&& $completion->isReady($residentialReport, $signatureStatuses['STATUS_SIGNED_ALL']),
+	'Residential transfer uses the standard client and technician signature gate');
+
 $proofPath = '';
 try {
 	$conf->use_javascript_ajax = 0;

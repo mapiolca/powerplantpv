@@ -336,8 +336,8 @@ if ($action === 'view_index_photo') {
 
 $completionService = new PowerPlantPVReportPlantCompletion($db);
 $canwriteplant = $user->hasRight('powerplantpv', 'powerplant', 'read') && $user->hasRight('powerplantpv', 'powerplant', 'write');
-$caneditcompletion = $caneditreport && $canwriteplant && !$report->isSaved() && !$isPartsReport
-	&& $report->report_template_code !== PowerPlantPVReportTemplate::CODE_RESIDENTIAL;
+$caneditcompletion = $caneditreport && $canwriteplant && !$report->isSaved() && !$partSignatures
+	&& $user->hasRight('powerplantpv', 'report', 'write');
 $completionPayload = array();
 $completionPayloadInvalid = false;
 if (($action === 'save_draft' || $action === 'save') && GETPOSTISSET('plant_completion', 2)) {
@@ -542,10 +542,23 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 		$values = powerplantpvReportGetSubmittedValues();
 		$dateValues = powerplantpvReportGetSubmittedDateValues();
 		$dcValues = powerplantpvReportGetSubmittedDcMeasures();
+		$result = 1;
 		$completionTransaction = false;
+		if ($completionPayload) {
+			$completionTransaction = $db->begin() > 0;
+			$state = $completionTransaction ? $report->readInterventionSignatureState($intervention, true) : null;
+			if (!$state || PowerPlantPVReport::interventionSignedByThirdParty((int) $state->signed_status)
+				|| !$report->lockUnsignedForEdit(true) || $report->fetchByIntervention($id) <= 0
+				|| (PowerPlantPVReportParts::isPartsReport($report) && $partsHelper->fetchSignatures($report, true) !== array())
+				|| !$completionService->save($report, $intervention, $user, $completionPayload)) {
+				$result = -1;
+				$message = $completionService->error ?: PowerPlantPVReportPlantCompletion::CONFLICT;
+				setEventMessages($langs->trans($message), null, 'errors');
+			}
+		}
 		$isResidential = $report->report_template_code === PowerPlantPVReportTemplate::CODE_RESIDENTIAL;
 		$requiredValidationFailed = 0;
-		if ($isResidential) {
+		if ($result >= 0 && $isResidential) {
 			$residential = new PowerPlantPVResidentialReport($db);
 			$submitted = GETPOST('residential', 'array', 2);
 			$residentialTree = $builder->loadReportTree((int) $report->id);
@@ -563,9 +576,7 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 				);
 			}
 			$result = -1;
-			if ($completionPayload) {
-				$builder->error = $langs->trans(PowerPlantPVReportPlantCompletion::CONFLICT);
-			} elseif (!$options || !is_array($residentialTree) || !PowerPlantPVResidentialReport::hasSections($residentialTree)) {
+			if (!$options || !is_array($residentialTree) || !PowerPlantPVResidentialReport::hasSections($residentialTree)) {
 				$builder->error = $langs->trans($residential->error ?: 'PVResidentialRecalculate');
 			} elseif (GETPOSTINT('residential_complete', 2) !== 1) {
 				$builder->error = $langs->trans('PVResidentialIncompleteSubmission');
@@ -595,21 +606,7 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 			} else {
 				$builder->error = $db->lasterror();
 			}
-		} else {
-			$result = 1;
-			if ($completionPayload) {
-				$completionTransaction = $db->begin() > 0;
-				$state = $completionTransaction ? $report->readInterventionSignatureState($intervention, true) : null;
-				if (!$state || PowerPlantPVReport::interventionSignedByThirdParty((int) $state->signed_status)
-					|| !$report->lockUnsignedForEdit() || $report->fetchByIntervention($id) <= 0 || $report->isSaved()
-					|| PowerPlantPVReportParts::isPartsReport($report)
-					|| $report->report_template_code === PowerPlantPVReportTemplate::CODE_RESIDENTIAL
-					|| !$completionService->save($report, $intervention, $user, $completionPayload)) {
-					$result = -1;
-					$message = $completionService->error ?: PowerPlantPVReportPlantCompletion::CONFLICT;
-					setEventMessages($langs->trans($message), null, 'errors');
-				}
-			}
+		} elseif ($result >= 0) {
 			if ($result >= 0) {
 				$result = $builder->saveValues((int) $report->id, $values, $dateValues, $user, $persistStatus);
 			}
@@ -1046,9 +1043,7 @@ if (is_array($tree) && empty($tree['can_generate'])) {
 		print '</div>';
 	}
 
-	if (!$treeIsParts && !$isResidentialTree) {
-		powerplantpvRenderReportCompletion($completionService, $report, $intervention, $user, $caneditcompletion, $canwriteplant && $permissiontowrite, $completionPayload ?: array(), $langs);
-	}
+	powerplantpvRenderReportCompletion($completionService, $report, $intervention, $user, $caneditcompletion && !$residentialUpgrade, $canwriteplant && $permissiontowrite, $completionPayload ?: array(), $langs);
 
 	$renderEditableFields = $caneditreport && !$residentialUpgrade && (!$isResidentialTree || $residentialContext);
 	if (!empty($conf->use_javascript_ajax)) {

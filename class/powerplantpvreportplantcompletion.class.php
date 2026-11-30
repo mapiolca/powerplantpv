@@ -364,6 +364,28 @@ class PowerPlantPVReportPlantCompletion
 		}
 	}
 
+	/** Require the client signature and the approvals defined by the report template. */
+	public function isReady(PowerPlantPVReport $report, int $signedStatus, bool $lock = false): bool
+	{
+		require_once __DIR__.'/powerplantpvreportparts.class.php';
+		if (!$report->isSaved() || !PowerPlantPVReport::interventionSignedByThirdParty($signedStatus)) {
+			return false;
+		}
+		if (!PowerPlantPVReportParts::isPartsReport($report)) {
+			return $signedStatus === PowerPlantPVReport::interventionSignatureStatuses()['STATUS_SIGNED_ALL']
+				&& (int) $report->fk_user_technician_sign > 0
+				&& (!$report->technicalSignatureEnabled() || (int) $report->fk_user_technical_sign > 0);
+		}
+
+		$signatures = (new PowerPlantPVReportParts($this->db))->fetchSignatures($report, $lock);
+		if (!is_array($signatures)) {
+			throw new RuntimeException(self::DATABASE);
+		}
+		$required = PowerPlantPVReportParts::roles(PowerPlantPVReportParts::FINAL_CODE, $report->technicalSignatureEnabled());
+		$final = $signatures[PowerPlantPVReportParts::FINAL_CODE] ?? array();
+		return !PowerPlantPVReportParts::unsignedParts($signatures) && !array_diff_key($required, $final);
+	}
+
 	/** Native scheduled-job entry point. The job's user does not authorize plant changes. */
 	public function runTransfers(): int
 	{
@@ -376,13 +398,25 @@ class PowerPlantPVReportPlantCompletion
 		$entity = (int) $conf->entity;
 		$reportTable = $this->db->prefix().'powerplantpv_report';
 		$interventionTable = $this->db->prefix().'fichinter';
-		$signed = PowerPlantPVReport::interventionSignatureStatuses()['STATUS_SIGNED_ALL'];
+		require_once __DIR__.'/powerplantpvreportparts.class.php';
+		$statuses = PowerPlantPVReport::interventionSignatureStatuses();
+		$signed = $statuses['STATUS_SIGNED_ALL'];
+		$clientStatuses = array($signed, $statuses['STATUS_SIGNED_RECEIVER']);
+		if (isset($statuses['STATUS_SIGNED_RECEIVER_ONLINE'])) {
+			$clientStatuses[] = $statuses['STATUS_SIGNED_RECEIVER_ONLINE'];
+		}
+		$partsTemplate = $this->quote(PowerPlantPVReportParts::TEMPLATE_CODE);
 		try {
 			$pending = $this->rows('SELECT c.rowid FROM '.$this->table().' c'
 				.' INNER JOIN '.$reportTable.' r ON r.rowid = c.fk_report AND r.entity = c.entity'
 				.' INNER JOIN '.$interventionTable.' f ON f.rowid = r.fk_fichinter AND f.entity = r.entity'
 				.' WHERE c.entity = '.$entity.' AND c.status = '.self::PENDING
-				.' AND r.status = '.$this->quote(PowerPlantPVReport::STATUS_SAVED).' AND f.signed_status = '.$signed
+				.' AND r.status = '.$this->quote(PowerPlantPVReport::STATUS_SAVED)
+				.' AND ((r.report_template_code <> '.$partsTemplate.' AND f.signed_status = '.$signed.')'
+				.' OR (r.report_template_code = '.$partsTemplate.' AND f.signed_status IN ('.$this->db->sanitize(implode(',', $clientStatuses)).')'
+				.' AND EXISTS (SELECT 1 FROM '.$this->db->prefix().'powerplantpv_report_part_signature ps'
+				.' WHERE ps.entity = r.entity AND ps.fk_report = r.rowid AND ps.part_code = '.$this->quote(PowerPlantPVReportParts::FINAL_CODE)
+				.' AND ps.signer_role = '.$this->quote('business_manager').'))) '
 				.' ORDER BY c.rowid'.$this->db->plimit(50));
 		} catch (RuntimeException $e) {
 			$this->error = $e->getMessage();
@@ -398,7 +432,7 @@ class PowerPlantPVReportPlantCompletion
 		return $errors ? -1 : 0;
 	}
 
-	/** Draft entries become eligible when the existing signature flow commits SIGNED_ALL. */
+	/** Apply one proposal after the report's signature requirements have been met. */
 	public function transfer(int $id, int $entity, bool $retry = false): int
 	{
 		$this->error = '';
@@ -410,17 +444,28 @@ class PowerPlantPVReportPlantCompletion
 		try {
 			$allowedStatus = $retry ? self::FAILED : self::PENDING;
 			$filter = ' WHERE rowid = '.$id.' AND entity = '.$entity.' AND status = '.$allowedStatus;
-			$row = $this->rows('SELECT fk_report, fk_powerplant, plant_entity, fk_user_author, proposal FROM '.$this->table().$filter.' FOR UPDATE')[0] ?? null;
-			if (!$row) {
+			$reportTable = $this->db->prefix().'powerplantpv_report';
+			$source = $this->rows('SELECT r.rowid, r.fk_fichinter FROM '.$reportTable.' r'
+				.' INNER JOIN '.$this->table().' c ON c.fk_report = r.rowid AND c.entity = r.entity'
+				.' WHERE c.rowid = '.$id.' AND c.entity = '.$entity.' AND c.status = '.$allowedStatus)[0] ?? null;
+			$intervention = new Fichinter($this->db);
+			$report = new PowerPlantPVReport($this->db);
+			if (!$source || $intervention->fetch((int) $source->fk_fichinter) <= 0 || (int) $intervention->entity !== $entity) {
 				$this->db->rollback();
 				return 0;
 			}
-			$report = $this->rows('SELECT fk_fichinter, fk_user_technician_sign FROM '.$this->db->prefix().'powerplantpv_report'
-				.' WHERE entity = '.$entity.' AND rowid = '.(int) $row->fk_report.' AND status = '.$this->quote(PowerPlantPVReport::STATUS_SAVED))[0] ?? null;
-			$intervention = new Fichinter($this->db);
-			if (!$report || $intervention->fetch((int) $report->fk_fichinter) <= 0 || (int) $intervention->entity !== $entity
-				|| (int) $intervention->signed_status !== PowerPlantPVReport::interventionSignatureStatuses()['STATUS_SIGNED_ALL']
-				|| (int) $report->fk_user_technician_sign <= 0) {
+			// Match the signature and reopen lock order before claiming the proposal.
+			$state = $report->readInterventionSignatureState($intervention, true);
+			$lockedReport = $this->rows('SELECT rowid, entity, status, report_template_code, fk_user_technician_sign, fk_user_technical_sign FROM '.$reportTable
+				.' WHERE rowid = '.(int) $source->rowid.' AND entity = '.$entity.' AND fk_fichinter = '.(int) $intervention->id
+				.' AND status = '.$this->quote(PowerPlantPVReport::STATUS_SAVED).' FOR UPDATE')[0] ?? null;
+			$row = $this->rows('SELECT fk_report, fk_powerplant, plant_entity, fk_user_author, proposal FROM '.$this->table().$filter.' FOR UPDATE')[0] ?? null;
+			if (!$state || !$lockedReport || !$row || (int) $row->fk_report !== (int) $source->rowid) {
+				$this->db->rollback();
+				return 0;
+			}
+			$report->setVarsFromFetchObj($lockedReport);
+			if (!$this->isReady($report, (int) $state->signed_status, true)) {
 				$this->db->rollback();
 				return 0;
 			}
@@ -436,6 +481,7 @@ class PowerPlantPVReportPlantCompletion
 			$author->loadRights('', 1);
 			if (!$author->hasRight('ficheinter', 'lire') || !$author->hasRight('powerplantpv', 'maintenance', 'read')
 				|| (!$author->hasRight('powerplantpv', 'maintenance', 'write') && !$author->hasRight('powerplantpv', 'maintenance', 'report'))
+				|| !$author->hasRight('powerplantpv', 'report', 'write')
 				|| !$author->hasRight('powerplantpv', 'powerplant', 'read') || !$author->hasRight('powerplantpv', 'powerplant', 'write')
 				|| !restrictedArea($author, 'ficheinter', $intervention, 'fichinter', '', 'fk_soc', 'rowid', 0, 1)) {
 				throw new DomainException(self::CONFLICT);

@@ -60,6 +60,7 @@ function powerplantpvRenderReportCompletion(PowerPlantPVReportPlantCompletion $s
 				'dirty' => isset($submitted[$id]),
 			);
 		}
+		$ready = $stored && $service->isReady($report, (int) $intervention->signed_status);
 	} catch (RuntimeException | JsonException $e) {
 		print '<div class="error">'.dol_escape_htmltag($langs->trans(PowerPlantPVReportPlantCompletion::DATABASE)).'</div>';
 		return;
@@ -76,8 +77,7 @@ function powerplantpvRenderReportCompletion(PowerPlantPVReportPlantCompletion $s
 	$statusKeys = array('PowerPlantPVCompletionPending', 'PowerPlantPVCompletionApplied', 'PowerPlantPVCompletionReview', 'PowerPlantPVCompletionFailed');
 	foreach ($states as $id => [$plant, $entry]) {
 		$status = (int) $entry->status;
-		$label = $status === PowerPlantPVReportPlantCompletion::PENDING
-			&& (int) $intervention->signed_status === PowerPlantPVReport::interventionSignatureStatuses()['STATUS_SIGNED_ALL']
+		$label = $status === PowerPlantPVReportPlantCompletion::PENDING && $ready
 			? 'PowerPlantPVCompletionQueued' : $statusKeys[$status];
 		print '<p>'.dol_escape_htmltag($plant->ref).' '.dolGetBadge($langs->trans($label), '', 'status'.(array(4, 1, 8, 9)[$status]));
 		if ($entry->error_code) {

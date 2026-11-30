@@ -703,6 +703,30 @@ class pdf_powerplantpvreport extends ModelePDFFicheinter
 		}
 	}
 
+	/** Render the same frozen plant additions in the specialized report models. */
+	protected function renderReportPlantCompletion(&$pdf, array $plants, Translate $outputlangs): void
+	{
+		if (getDolGlobalInt('POWERPLANTPV_REPORT_PDF_HIDE_EQUIPMENT')) {
+			return;
+		}
+		foreach ($plants as $plant) {
+			$snapshot = $this->resolvePowerplantTechnicalSummarySnapshot($plant, $outputlangs);
+			$sections = array_column($snapshot['sections'] ?? array(), null, 'code');
+			if (!isset($sections['plant_completion'])) {
+				continue;
+			}
+			$this->renderSectionTitle($pdf, trim($plant->powerplant_ref.' '.$plant->powerplant_label), 2);
+			if (isset($sections['connection'])) {
+				$connection = $sections['connection'];
+				$connection['rows'] = array_filter($connection['rows'] ?? array(), static function ($row) {
+					return in_array($row['label_key'] ?? '', array('PowerPlantPDFPrmPdl', 'PowerPlantPDFConnectionType'), true);
+				});
+				$this->renderPowerplantTechnicalSummarySection($pdf, $connection, $outputlangs);
+			}
+			$this->renderPowerplantTechnicalSummarySection($pdf, $sections['plant_completion'], $outputlangs);
+		}
+	}
+
 	/**
 	 * Resolve a stored summary snapshot with live fallback for old reports.
 	 *

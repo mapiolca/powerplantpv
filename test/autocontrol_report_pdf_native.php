@@ -211,6 +211,14 @@ foreach ($labels as $part => $label) {
 $general[] = acSection('AC_RESERVES', 'Synthèse des réserves', $position, array(acField('AC_RESERVES_LIST', 'Réserves à lever', 'textarea', 'Partie 1 : repérage CC2, levée le 18/11/2026.')));
 
 $plant = (object) array('id' => 7, 'fk_powerplant' => 18, 'powerplant_ref' => 'PP2611-0018', 'powerplant_label' => 'COSEC Léo Lagrange');
+$completionSections = array(
+	array('code' => 'connection', 'title_key' => 'PowerPlantPVConnectionType', 'type' => 'key_value', 'rows' => array(
+		array('label_key' => 'PowerPlantPDFPrmPdl', 'value' => '00123456789012'),
+	)),
+	array('code' => 'plant_completion', 'title_key' => 'PowerPlantPVCompletion', 'type' => 'table',
+		'columns' => array(array('key' => 'serial', 'label_key' => 'PowerPlantPDFSerialNumber')),
+		'rows' => array(array('serial' => 'SN-COMPLETION-001'))),
+);
 $dataset = array(
 	'report_found' => true,
 	'report' => (object) array('report_template_code' => 'autocontrol', 'report_template_label' => 'Dossier d’autocontrôle photovoltaïque', 'intervention_nature_label' => 'Autocontrôle avant mise en service', 'id' => 0, 'entity' => 1),
@@ -232,7 +240,7 @@ $sign = static function ($name, $day) {
 $object = (object) array('ref' => 'FI2611-0200', 'entity' => 1, 'datei' => dol_mktime(8, 0, 0, 11, 18, 2026));
 
 $model = AutocontrolPdfFixture::create($mysoc);
-$model->snapshot = $snapshot;
+$model->snapshot = array('sections' => array_merge($snapshot['sections'], $completionSections));
 $model->signatures = array(
 	'AC1' => array('technician' => $sign('A. Martin', 18), 'works_manager' => $sign('C. Lasserre', 18)),
 	'AC2' => array('technician' => $sign('B. Durand', 19)),
@@ -257,6 +265,8 @@ function autocontrolPdfText(string $file): string
 }
 $layoutText = autocontrolPdfText($file);
 $text = str_replace("\n", '', $layoutText);
+visualPdfCheck(strpos($text, '00123456789012') !== false && strpos($text, 'SN-COMPLETION-001') !== false,
+	'The PDF includes the frozen PRM and inverter serial from the plant completion');
 $reservations = strstr($text, 'Synthèse des réserves');
 visualPdfCheck($reservations !== false && strpos($reservations, 'Repérage : Non conforme / observation') !== false
 	&& strpos($reservations, 'Repérage du coffret CC2 à compléter.') !== false
@@ -507,6 +517,8 @@ $residential['tree']['residential'] = array(
 $residentialModernFile = dirname($file).'/autocontrol-residential-fr37.pdf';
 $residentialModel->build($object, $residential, $residentialModernFile);
 $modernText = str_replace("\\n", '', autocontrolPdfText($residentialModernFile));
+visualPdfCheck(strpos($modernText, '00123456789012') !== false && strpos($modernText, 'SN-COMPLETION-001') !== false,
+	'The PDF includes the frozen PRM and inverter serial from the plant completion');
 foreach (array('3.a · Analyse des risques', '3.b · Moyens de protection prévus', '3.c · Équipements d’accès',
 	'3.d · Consignes de sécurité', '4 · Prestation vendue par le commercial', '5 · Travaux réalisés', 'Mention sécurité obligatoire',
 	'Chute de hauteur', 'Vérification météo', 'Harnais antichute', 'SUD-EST', 'NORD-OUEST', 'Garage', '315 V', 'Communication et Internet', 'PV-9', 'PV-10', 'Local toiture', 'Réseau cellulaire', '00123', 'Communication monitoring', 'Non conforme', 'Anne Toit, Bert Toit', 'Caro Circuit', 'MICRO-SN-01', 'MICRO-SN-02', 'Nombre maximal de micro-onduleurs par chaîne') as $expected) {
