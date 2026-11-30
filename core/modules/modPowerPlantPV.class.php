@@ -1343,6 +1343,12 @@ class modPowerPlantPV extends DolibarrModules
 		if ($result <= 0) {
 			return $result;
 		}
+		require_once __DIR__.'/../../class/powerplantpvmaintenancereminder.class.php';
+		$reminder = new PowerPlantPVMaintenanceReminder($this->db);
+		if ($reminder->migrateLegacyCronSchedules(dol_now()) < 0) {
+			$this->errors = array_merge($this->errors, $reminder->errors);
+			return -1;
+		}
 		if ($this->migrateReportPermissions((int) $conf->entity) < 0) {
 			return -1;
 		}

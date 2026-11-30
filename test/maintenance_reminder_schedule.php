@@ -19,12 +19,16 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 final class ReminderScheduleDatabase
 {
 	public PDO $pdo;
+	public bool $failMonthlyScheduleUpdate = false;
 	public function __construct()
 	{
 		$this->pdo = new PDO('sqlite::memory:');
 	}
 	public function query($sql)
 	{
+		if ($this->failMonthlyScheduleUpdate && strpos($sql, "unitfrequency = '2678400'") !== false) {
+			return false;
+		}
 		return $this->pdo->query($sql);
 	}
 	public function fetch_object($result)
@@ -59,6 +63,14 @@ final class ReminderScheduleDatabase
 	{
 		return $this->pdo->commit();
 	}
+	public function rollback()
+	{
+		return $this->pdo->rollBack();
+	}
+	public function lasterror()
+	{
+		return (string) $this->pdo->errorInfo()[2];
+	}
 }
 
 function verifyReminderSchedule($expected, $actual, string $label): void
@@ -78,7 +90,7 @@ $user->id = 7;
 $user->email = 'reminder@example.invalid';
 $reminder = new PowerPlantPVMaintenanceReminder($db);
 $db->query('CREATE TABLE ppvtest_const (name TEXT, value TEXT, type TEXT, visible INTEGER, note TEXT, entity INTEGER, fk_user_creat INTEGER, fk_user_modif INTEGER)');
-$db->query('CREATE TABLE ppvtest_cronjob (rowid INTEGER PRIMARY KEY, entity INTEGER, jobtype TEXT, classesname TEXT, objectname TEXT, methodename TEXT, datestart TEXT, datenextrun TEXT, frequency INTEGER, unitfrequency TEXT, status INTEGER, fk_user_mod INTEGER)');
+$db->query("CREATE TABLE ppvtest_cronjob (rowid INTEGER PRIMARY KEY, entity INTEGER, jobtype TEXT, classesname TEXT, objectname TEXT, methodename TEXT, datestart TEXT, datenextrun TEXT, frequency INTEGER, unitfrequency TEXT, status INTEGER, fk_user_mod INTEGER, module_name TEXT DEFAULT 'powerplantpv', processing INTEGER DEFAULT 0)");
 
 $marker = new ReflectionMethod($reminder, 'markRecipientSent');
 $alreadySent = new ReflectionMethod($reminder, 'wasRecipientSent');
@@ -121,5 +133,31 @@ foreach (array('weekly' => array('604800', '2026-11-30'), 'monthly' => array('26
 	$db->query('UPDATE ppvtest_cronjob SET status = 0 WHERE rowid = '.((int) $task->rowid));
 	verifyReminderSchedule(0, $reminder->getNextSendTimestamp($frequency), 'a disabled task has no displayed next send');
 }
+
+$db->query("UPDATE ppvtest_cronjob SET frequency = 5, unitfrequency = '60', datenextrun = '2026-11-30 07:05:00' WHERE entity = 2");
+$db->query("UPDATE ppvtest_cronjob SET status = 1 WHERE entity = 2 AND methodename = 'runWeeklyReminder'");
+$db->query("UPDATE ppvtest_cronjob SET processing = 1 WHERE entity = 2 AND methodename = 'runMonthlyReminder'");
+$now = strtotime('2026-11-30 19:00 UTC');
+verifyReminderSchedule(1, $reminder->migrateLegacyCronSchedules($now), 'the legacy cadence is migrated without saving settings');
+$weekly = $db->query("SELECT rowid, unitfrequency, datenextrun, status FROM ppvtest_cronjob WHERE entity = 2 AND methodename = 'runWeeklyReminder'")->fetch(PDO::FETCH_OBJ);
+$monthly = $db->query("SELECT rowid, unitfrequency FROM ppvtest_cronjob WHERE entity = 2 AND methodename = 'runMonthlyReminder'")->fetch(PDO::FETCH_OBJ);
+verifyReminderSchedule('604800', $weekly->unitfrequency, 'weekly migration');
+verifyReminderSchedule('2026-12-07 18:05:00', $weekly->datenextrun, 'the overdue reminder is not replayed');
+verifyReminderSchedule(1, (int) $weekly->status, 'the active task remains active');
+verifyReminderSchedule('60', $monthly->unitfrequency, 'a running task is left for a later attempt');
+$db->query('UPDATE ppvtest_cronjob SET processing = 0 WHERE rowid = '.((int) $monthly->rowid));
+verifyReminderSchedule(1, $reminder->migrateLegacyCronSchedules($now + 300), 'a later pass converts the task once it is idle');
+$monthly = $db->query('SELECT unitfrequency, datenextrun, status FROM ppvtest_cronjob WHERE rowid = '.((int) $monthly->rowid))->fetch(PDO::FETCH_OBJ);
+verifyReminderSchedule('2678400', $monthly->unitfrequency, 'monthly migration');
+verifyReminderSchedule('2026-12-23 18:05:00', $monthly->datenextrun, 'the first future monthly occurrence is used');
+verifyReminderSchedule(0, (int) $monthly->status, 'the disabled task stays disabled');
+verifyReminderSchedule(1, $reminder->migrateLegacyCronSchedules(strtotime('2026-12-09 12:00 UTC')), 'the migration is idempotent');
+verifyReminderSchedule($weekly->datenextrun, $db->query('SELECT datenextrun FROM ppvtest_cronjob WHERE rowid = '.((int) $weekly->rowid))->fetchColumn(), 'an already native next execution stays in place');
+verifyReminderSchedule(2, (int) $db->query("SELECT COUNT(rowid) FROM ppvtest_cronjob WHERE entity = 1 AND frequency = 5 AND unitfrequency = '60'")->fetchColumn(), 'the migration does not rewrite another entity');
+
+$db->query("UPDATE ppvtest_cronjob SET frequency = 5, unitfrequency = '60' WHERE entity = 2");
+$db->failMonthlyScheduleUpdate = true;
+verifyReminderSchedule(-1, $reminder->migrateLegacyCronSchedules($now), 'a failure on the second task is reported');
+verifyReminderSchedule(2, (int) $db->query("SELECT COUNT(rowid) FROM ppvtest_cronjob WHERE entity = 2 AND frequency = 5 AND unitfrequency = '60'")->fetchColumn(), 'a failure rolls back the first conversion');
 
 echo "Maintenance reminder scheduling checks passed.\n";

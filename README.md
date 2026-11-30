@@ -27,9 +27,9 @@ Other external modules are available on [Dolistore.com](https://www.dolistore.co
 
 ## Maintenance reminders
 
-After updating to 1.10.4, save the maintenance reminder settings once in each affected entity to apply the native weekly and monthly frequencies to existing tasks. The settings then show the next execution for each enabled reminder.
+PowerPlantPV 1.10.4 converts existing five-minute tasks to the native weekly and monthly frequencies when the module is refreshed in an entity. For a file-only update, the existing daily maintenance job also applies the conversion when it next runs. The conversion keeps the tasks' activation states, skips overdue occurrences and leaves other frequencies in place. The settings show the next execution for each enabled reminder.
 
-If a previous run sent mail and stopped before recording it, verify the deliveries and choose the next intended date before saving. Dolibarr controls recurrence and schedules the next regular occurrence after an SMTP failure. Monthly dates on the 29th, 30th or 31st may roll into the following month when the target month has fewer days.
+If a previous run sent mail and stopped before recording it, verify delivery before manually replaying it. Dolibarr controls recurrence and schedules the next regular occurrence after an SMTP failure. Monthly dates on the 29th, 30th or 31st may roll into the following month when the target month has fewer days.
 
 ## Maintenance reports — 1.8
 

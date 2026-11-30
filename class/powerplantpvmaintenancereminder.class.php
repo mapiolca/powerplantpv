@@ -142,6 +142,53 @@ class PowerPlantPVMaintenanceReminder
 	}
 
 	/**
+	 * Convert persisted five-minute tasks in the current entity without replaying a missed send.
+	 *
+	 * @param int $now Current timestamp
+	 * @return int 1 on success, -1 on failure
+	 */
+	public function migrateLegacyCronSchedules(int $now): int
+	{
+		if ($this->db->begin() <= 0) {
+			$this->registerError($this->db->lasterror());
+			return -1;
+		}
+
+		foreach (array(self::FREQUENCY_WEEKLY => self::CRON_WEEK, self::FREQUENCY_MONTHLY => self::CRON_MONTH) as $frequency => $unit) {
+			$sql = 'UPDATE '.MAIN_DB_PREFIX."cronjob SET frequency = 1, unitfrequency = '".$unit."'";
+			$start = $this->getReminderStartTimestamp($frequency);
+			if ($start > 0) {
+				$next = ($start > $now) ? $start : self::calculateNextFutureStart($frequency, $start, $now);
+				if ($next <= $now) {
+					$this->db->rollback();
+					$this->registerError('Unable to calculate the next '.$frequency.' maintenance reminder.');
+					return -1;
+				}
+				$nextDate = "'".$this->db->idate($next)."'";
+				$sql .= ', datenextrun = CASE WHEN datestart > '.$nextDate.' THEN datestart ELSE '.$nextDate.' END';
+			}
+			$sql .= self::getCronTaskWhere($frequency)." AND module_name = 'powerplantpv'";
+			// The native scheduler can still write back its in-memory row while a job is running.
+			$sql .= " AND frequency = 5 AND unitfrequency = '60' AND processing = 0";
+			if (!$this->db->query($sql)) {
+				$error = $this->db->lasterror();
+				$this->db->rollback();
+				$this->registerError($error);
+				return -1;
+			}
+		}
+
+		if ($this->db->commit() <= 0) {
+			$error = $this->db->lasterror();
+			$this->db->rollback();
+			$this->registerError($error);
+			return -1;
+		}
+
+		return 1;
+	}
+
+	/**
 	 * Find this module's reminder task in the current entity.
 	 *
 	 * @param	string	$frequency	Frequency code
@@ -166,7 +213,7 @@ class PowerPlantPVMaintenanceReminder
 
 	/**
 	 * Read the scheduled occurrence. Legacy five-minute tasks still use the
-	 * module's stored occurrence until their settings are saved.
+	 * module's stored occurrence until they are migrated.
 	 *
 	 * @param	string	$frequency	Frequency code
 	 * @param	bool	$activeOnly	Read only enabled tasks for display

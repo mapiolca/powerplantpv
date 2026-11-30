@@ -3,7 +3,7 @@
 ## 1.10.4 — À publier
 
 - Correction des rappels de maintenance renvoyés toutes les cinq minutes lorsque le cron s’arrêtait après expédition. Les envois sont enregistrés par destinataire et Dolibarr gère les fréquences hebdomadaire et mensuelle.
-- Après mise à jour, vérifier la prochaine date voulue et enregistrer une fois les réglages des rappels dans chaque entité concernée pour convertir les tâches existantes.
+- Conversion automatique des tâches existantes réglées sur cinq minutes à l’actualisation du module ou au prochain passage du travail quotidien de maintenance. Les tâches conservent leur état et les échéances passées ne sont pas rejouées par la migration.
 
 ## 1.10.3 — 2026-11-26
 

@@ -24,6 +24,7 @@
 dol_include_once('/powerplantpv/lib/powerplantpv.lib.php');
 dol_include_once('/powerplantpv/class/powerplant.class.php');
 dol_include_once('/powerplantpv/class/powerplantpvmaintenancescheduler.class.php');
+require_once __DIR__.'/powerplantpvmaintenancereminder.class.php';
 dol_include_once('/user/class/user.class.php');
 
 /**
@@ -78,7 +79,22 @@ class PowerPlantPVMaintenancePeriodAdvancer
 		$this->error = '';
 		$this->errors = array();
 
-		if (!isModEnabled('powerplantpv') || !getDolGlobalInt('POWERPLANTPV_MAINTENANCE_ENABLE', 1)) {
+		if (!isModEnabled('powerplantpv')) {
+			$this->output = 'PowerPlantPV maintenance period advancement skipped: module or maintenance disabled.';
+			dol_syslog(__METHOD__.' skipped disabled module or maintenance', LOG_DEBUG);
+			return 0;
+		}
+
+		// A file-only deployment does not call the descriptor's init method.
+		$reminder = new PowerPlantPVMaintenanceReminder($this->db);
+		if ($reminder->migrateLegacyCronSchedules(dol_now()) < 0) {
+			$this->error = $reminder->error;
+			$this->errors = $reminder->errors;
+			$this->output = $this->error;
+			return -1;
+		}
+
+		if (!getDolGlobalInt('POWERPLANTPV_MAINTENANCE_ENABLE', 1)) {
 			$this->output = 'PowerPlantPV maintenance period advancement skipped: module or maintenance disabled.';
 			dol_syslog(__METHOD__.' skipped disabled module or maintenance', LOG_DEBUG);
 			return 0;
