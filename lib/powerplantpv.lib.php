@@ -809,9 +809,8 @@ function powerplantpvGetLineQty($line)
 /**
  * Resolve a catalogue product into the physical pieces to install.
  *
- * A standalone product must have a PV category. A kit can also contain
- * uncategorized physical products. Native stock settings on each association
- * do not determine whether its product belongs in the plant.
+ * Traverse kit associations regardless of the kit category or stock settings.
+ * Only terminal physical products assigned to a PV category are installed.
  *
  * @param Product $catalog Native Dolibarr product instance
  * @param int $productid Selected or ordered product
@@ -831,7 +830,7 @@ function powerplantpvResolveMaterialProducts(Product $catalog, int $productid, f
 		return array();
 	}
 	if (!array_key_exists($productid, $cache)) {
-		$sql = "SELECT p.ref, p.label, p.fk_product_type, pe.categorie_photovoltaique as category_id, cpv.code as category_code, cpv.label as category_label";
+		$sql = "SELECT p.ref, p.label, p.fk_product_type, cpv.rowid as category_id, cpv.code as category_code, cpv.label as category_label";
 		$sql .= " FROM ".$db->prefix()."product as p";
 		$sql .= " LEFT JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
 		$sql .= " LEFT JOIN ".$db->prefix()."c_powerplantpv_categorypv as cpv ON cpv.rowid = pe.categorie_photovoltaique";
@@ -859,7 +858,7 @@ function powerplantpvResolveMaterialProducts(Product $catalog, int $productid, f
 	}
 	$product = $entry['product'];
 	if (!$entry['children']) {
-		if ((int) $product->fk_product_type !== Product::TYPE_PRODUCT || (!$path && empty($product->category_id))) {
+		if ((int) $product->fk_product_type !== Product::TYPE_PRODUCT || empty($product->category_id)) {
 			return array();
 		}
 		return array($productid => array('product' => $product, 'quantity' => $quantity));

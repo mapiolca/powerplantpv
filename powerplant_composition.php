@@ -1169,10 +1169,13 @@ if ($id > 0 || !empty($ref)) {
 	if ($canaddmaterial) {
 		// Native kit associations also make uncategorized parent products selectable.
 		$hasKitChildren = "EXISTS (SELECT 1 FROM ".$db->prefix()."product_association as pa WHERE pa.fk_product_pere = p.rowid)";
-		$sqlproducts .= ", ".$hasKitChildren." as is_kit";
+		$sqlproducts .= ", ".$hasKitChildren." as is_kit, cpv.rowid as pv_category_id";
 	}
 	$sqlproducts .= " FROM ".$db->prefix()."product as p";
 	$sqlproducts .= " LEFT JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
+	if ($canaddmaterial) {
+		$sqlproducts .= " LEFT JOIN ".$db->prefix()."c_powerplantpv_categorypv as cpv ON cpv.rowid = pe.categorie_photovoltaique";
+	}
 	$sqlproducts .= " WHERE p.entity IN (".$db->sanitize(getEntity('product')).")";
 	$sqlproducts .= " AND ((pe.categorie_photovoltaique IS NOT NULL AND pe.categorie_photovoltaique <> '')";
 	if ($canaddmaterial) {
@@ -1190,7 +1193,8 @@ if ($id > 0 || !empty($ref)) {
 			if (!empty($objproduct->categorie_photovoltaique)) {
 				$productsforcomposition[(int) $objproduct->rowid] = $productlabel;
 			}
-			if ($canaddmaterial && (!empty($objproduct->is_kit) || (int) $objproduct->fk_product_type === Product::TYPE_PRODUCT)) {
+			if ($canaddmaterial && (!empty($objproduct->is_kit)
+				|| (!empty($objproduct->pv_category_id) && (int) $objproduct->fk_product_type === Product::TYPE_PRODUCT))) {
 				$productsforaddition[(int) $objproduct->rowid] = $productlabel;
 			}
 		}
