@@ -1,6 +1,10 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.10.4 — À publier
+## 1.11.0 — À publier
+
+- Éclatement des kits Dolibarr à la création d’une centrale depuis une commande ou une proposition signée, et lors d’un ajout dans l’onglet Composition matérielle. Les quantités des kits imbriqués se multiplient. Seuls les produits physiques classés dans une catégorie Photovoltaïque sont ajoutés, à raison d’une ligne par unité entière.
+
+## 1.10.4 — 2026-11-30
 
 - Correction des rappels de maintenance renvoyés toutes les cinq minutes lorsque le cron s’arrêtait après expédition. Les envois sont enregistrés par destinataire et Dolibarr gère les fréquences hebdomadaire et mensuelle.
 - Conversion automatique des tâches existantes réglées sur cinq minutes à l’actualisation du module ou au prochain passage du travail quotidien de maintenance. Les tâches conservent leur état et les échéances passées ne sont pas rejouées par la migration.

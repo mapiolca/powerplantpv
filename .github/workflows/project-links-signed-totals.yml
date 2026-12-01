@@ -63,6 +63,9 @@ jobs:
       - name: Proposal module count without commercial writes
         run: php powerplantpv/test/proposal_modules.php
 
+      - name: Native product kits in power plant composition
+        run: php powerplantpv/test/material_kit_composition.php dolibarr/htdocs
+
       - name: Native home dashboard responses with simulated SQL and scheduler
         run: php powerplantpv/test/home_dashboard.php dolibarr/htdocs
 

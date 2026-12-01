@@ -693,6 +693,9 @@ if ($action == 'create') {
 		print '</table>';
 		print '</div>';
 
+		foreach ($automaticmaterialsummary['errors'] as $error) {
+			print '<div class="error">'.dol_escape_htmltag($langs->trans($error)).'</div>';
+		}
 		if (!empty($automaticmaterialsummary['warnings'])) {
 			foreach ($automaticmaterialsummary['warnings'] as $warning) {
 				print '<div class="warning">'.dol_escape_htmltag($warning).'</div>';
