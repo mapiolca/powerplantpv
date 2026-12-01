@@ -685,19 +685,18 @@ function powerplantpvApplyOriginDefaults(&$powerplant, $origin, $originid)
  *
  * @param	string	$origin		Origin type
  * @param	int		$originid	Origin object id
- * @return	CommonObject|null	Fetched object, null if unsupported or not found
+ * @param	User	$actor		User reading the commercial document
+ * @return	Commande|Propal|null	Accessible document and its lines, or null
  */
-function powerplantpvFetchOriginObjectWithLines($origin, $originid)
+function powerplantpvFetchOriginObjectWithLines($origin, $originid, $actor)
 {
 	$sourceobject = powerplantpvFetchOriginObject($origin, $originid);
-	if (!is_object($sourceobject)) {
+	if (!$actor->hasRight($origin, 'lire')
+		|| !($sourceobject instanceof Commande || $sourceobject instanceof Propal)
+		|| !in_array((int) $sourceobject->entity, powerplantpvSanitizeIdArray(explode(',', getEntity($origin))), true)
+		|| !restrictedArea($actor, $origin, (int) $originid, '', '', 'fk_soc', 'rowid', 0, 1)
+		|| $sourceobject->fetch_lines() < 0) {
 		return null;
-	}
-
-	if (method_exists($sourceobject, 'fetch_lines')) {
-		$sourceobject->fetch_lines();
-	} elseif (method_exists($sourceobject, 'fetchLines')) {
-		$sourceobject->fetchLines();
 	}
 
 	return $sourceobject;
@@ -808,55 +807,84 @@ function powerplantpvGetLineQty($line)
 }
 
 /**
- * Return product PV category data indexed by product id.
+ * Resolve a catalogue product into the physical pieces to install.
  *
- * @param	int[]	$productids	Product ids
- * @return	array<int,array<string,mixed>>	Product category data
+ * A standalone product must have a PV category. A kit can also contain
+ * uncategorized physical products. Native stock settings on each association
+ * do not determine whether its product belongs in the plant.
+ *
+ * @param Product $catalog Native Dolibarr product instance
+ * @param int $productid Selected or ordered product
+ * @param float $quantity Quantity at this level
+ * @param array<int,array{product:object,children:array}|null> $cache Catalogue data for the current operation
+ * @param list<int> $path Ancestors of the current product
+ * @return array<int,array{product:object,quantity:float}>|null Pieces by product id, null on resolution error
  */
-function powerplantpvGetProductPhotovoltaicCategories($productids)
+function powerplantpvResolveMaterialProducts(Product $catalog, int $productid, float $quantity, array &$cache, array $path = array()): ?array
 {
-	global $db, $langs;
+	global $db;
 
-	$productids = array_values(array_unique(array_filter(array_map('intval', $productids))));
-	if (empty($productids)) {
+	if (in_array($productid, $path, true) || count($path) >= 30 || !is_finite($quantity) || $quantity < 0 || $quantity >= PHP_INT_MAX) {
+		return null;
+	}
+	if ($quantity == 0.0) {
 		return array();
 	}
-
-	$sql = "SELECT p.rowid, p.ref, p.label, pe.categorie_photovoltaique as category_id, cpv.code as category_code, cpv.label as category_label";
-	$sql .= " FROM ".$db->prefix()."product as p";
-	$sql .= " INNER JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
-	$sql .= " LEFT JOIN ".$db->prefix()."c_powerplantpv_categorypv as cpv ON cpv.rowid = pe.categorie_photovoltaique";
-	$sql .= " WHERE p.rowid IN (".implode(',', $productids).")";
-	$sql .= " AND pe.categorie_photovoltaique IS NOT NULL AND pe.categorie_photovoltaique <> ''";
-	$sql .= " AND p.entity IN (".getEntity('product').")";
-
-	$products = array();
-	$resql = $db->query($sql);
-	if ($resql) {
-		while ($obj = $db->fetch_object($resql)) {
-			$categoryid = (int) $obj->category_id;
-			$categorylabel = '';
-			if (!empty($obj->category_label)) {
-				$categorylabel = $obj->category_label;
-			} elseif (!empty($obj->category_code)) {
-				$categorylabel = $obj->category_code;
-			} else {
-				$categorylabel = (is_object($langs) ? $langs->trans('Category') : 'Category').' '.$categoryid;
-			}
-
-			$products[(int) $obj->rowid] = array(
-				'product_id' => (int) $obj->rowid,
-				'product_ref' => $obj->ref,
-				'product_label' => $obj->label,
-				'category_id' => $categoryid,
-				'category_code' => $obj->category_code,
-				'category_label' => $categorylabel,
-			);
+	if (!array_key_exists($productid, $cache)) {
+		$sql = "SELECT p.ref, p.label, p.fk_product_type, pe.categorie_photovoltaique as category_id, cpv.code as category_code, cpv.label as category_label";
+		$sql .= " FROM ".$db->prefix()."product as p";
+		$sql .= " LEFT JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
+		$sql .= " LEFT JOIN ".$db->prefix()."c_powerplantpv_categorypv as cpv ON cpv.rowid = pe.categorie_photovoltaique";
+		$sql .= " WHERE p.rowid = ".$productid." AND p.entity IN (".$db->sanitize(getEntity('product')).")";
+		$resql = $db->query($sql);
+		if (!$resql) {
+			return null;
 		}
+		$product = $db->fetch_object($resql);
 		$db->free($resql);
+		$cache[$productid] = null;
+		if (is_object($product)) {
+			$children = $catalog->getChildsArbo($productid, 1);
+			if (!is_array($children)) {
+				unset($cache[$productid]);
+				return null;
+			}
+			$cache[$productid] = array('product' => $product, 'children' => $children);
+		}
 	}
 
-	return $products;
+	$entry = $cache[$productid];
+	if ($entry === null) {
+		return $path ? null : array();
+	}
+	$product = $entry['product'];
+	if (!$entry['children']) {
+		if ((int) $product->fk_product_type !== Product::TYPE_PRODUCT || (!$path && empty($product->category_id))) {
+			return array();
+		}
+		return array($productid => array('product' => $product, 'quantity' => $quantity));
+	}
+
+	$path[] = $productid;
+	$pieces = array();
+	foreach ($entry['children'] as $child) {
+		$resolved = powerplantpvResolveMaterialProducts($catalog, (int) $child[0], $quantity * (float) $child[1], $cache, $path);
+		if ($resolved === null) {
+			return null;
+		}
+		foreach ($resolved as $id => $piece) {
+			if (isset($pieces[$id])) {
+				$pieces[$id]['quantity'] += $piece['quantity'];
+				if ($pieces[$id]['quantity'] >= PHP_INT_MAX) {
+					return null;
+				}
+			} else {
+				$pieces[$id] = $piece;
+			}
+		}
+	}
+
+	return $pieces;
 }
 
 /**
@@ -1907,11 +1935,12 @@ function powerplantpvGetObjectPeakPowerKwc($object)
  * @param	string	$origin					Origin type
  * @param	int		$originid				Origin object id
  * @param	int<0,1>	$checksourceeligible	1=ignore lines when the source status is not eligible
+ * @param	User|null	$actor				User reading the commercial document, defaults to the current user
  * @return	array<string,mixed>				Summary data
  */
-function powerplantpvGetAutomaticMaterialSummary($origin, $originid, $checksourceeligible = 1)
+function powerplantpvGetAutomaticMaterialSummary($origin, $originid, $checksourceeligible = 1, $actor = null)
 {
-	global $langs;
+	global $db, $langs, $user;
 
 	$origin = powerplantpvNormalizeOriginType($origin);
 	$summary = array(
@@ -1931,7 +1960,8 @@ function powerplantpvGetAutomaticMaterialSummary($origin, $originid, $checksourc
 		return $summary;
 	}
 
-	$sourceobject = powerplantpvFetchOriginObjectWithLines($origin, $originid);
+	$actor = $actor ?? $user;
+	$sourceobject = powerplantpvFetchOriginObjectWithLines($origin, $originid, $actor);
 	if (!is_object($sourceobject)) {
 		$summary['errors'][] = 'ErrorFailedToFetchOrigin';
 		return $summary;
@@ -1942,82 +1972,71 @@ function powerplantpvGetAutomaticMaterialSummary($origin, $originid, $checksourc
 		return $summary;
 	}
 
-	$productids = array();
-	if (!empty($sourceobject->lines) && is_array($sourceobject->lines)) {
-		foreach ($sourceobject->lines as $line) {
-			$productid = powerplantpvGetLineProductId($line);
-			if ($productid > 0) {
-				$productids[] = $productid;
-			}
-		}
-	}
-
-	$products = powerplantpvGetProductPhotovoltaicCategories($productids);
-	if (empty($products) || empty($sourceobject->lines) || !is_array($sourceobject->lines)) {
+	if (!$actor->hasRight('produit', 'lire')) {
+		$summary['errors'][] = 'PowerPlantMaterialProductAccessDenied';
 		return $summary;
 	}
 
+	require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+	$catalog = new Product($db);
+	$cache = array();
 	foreach ($sourceobject->lines as $line) {
 		$productid = powerplantpvGetLineProductId($line);
-		if ($productid <= 0 || empty($products[$productid])) {
+		$qty = powerplantpvGetLineQty($line);
+		if ($productid <= 0 || $qty <= 0) {
 			continue;
 		}
-
-		$qty = round(powerplantpvGetLineQty($line), 8);
-		if ($qty <= 0) {
-			continue;
+		$pieces = powerplantpvResolveMaterialProducts($catalog, $productid, $qty, $cache);
+		if ($pieces === null) {
+			$summary['errors'][] = 'PowerPlantKitExpansionError';
+			$summary['lines'] = array();
+			$summary['categories'] = array();
+			$summary['total_components'] = 0;
+			$summary['total_ignored_qty'] = 0.0;
+			$summary['warnings'] = array();
+			return $summary;
 		}
-
-		$components = (int) floor($qty);
-		$ignoredqty = $qty - $components;
-		if ($ignoredqty < 0.00000001) {
-			$ignoredqty = 0.0;
-		}
-		if ($components <= 0) {
-			if ($ignoredqty > 0) {
-				$summary['total_ignored_qty'] += $ignoredqty;
-				if (is_object($langs)) {
-					$summary['warnings'][] = $langs->trans('PowerPlantFractionalQuantityIgnored', $products[$productid]['product_ref'], price($ignoredqty));
-				}
+		foreach ($pieces as $pieceid => $piece) {
+			$product = $piece['product'];
+			$qty = round($piece['quantity'], 8);
+			$components = (int) floor($qty);
+			$ignoredqty = round($qty - $components, 8);
+			$summary['total_ignored_qty'] += $ignoredqty;
+			if ($ignoredqty > 0 && is_object($langs)) {
+				$summary['warnings'][] = $langs->trans('PowerPlantFractionalQuantityIgnored', $product->ref, price($ignoredqty));
 			}
-			continue;
-		}
+			if ($components <= 0) {
+				continue;
+			}
 
-		$product = $products[$productid];
-		$categorykey = (string) $product['category_id'];
-		if (empty($summary['categories'][$categorykey])) {
-			$summary['categories'][$categorykey] = array(
-				'category_id' => (int) $product['category_id'],
-				'category_code' => $product['category_code'],
-				'category_label' => $product['category_label'],
-				'total_components' => 0,
-				'total_qty' => 0.0,
-				'total_ignored_qty' => 0.0,
+			$categoryid = (int) $product->category_id;
+			if (!isset($summary['categories'][$categoryid])) {
+				$summary['categories'][$categoryid] = array(
+					'category_id' => $categoryid,
+					'category_code' => $product->category_code,
+					'category_label' => $product->category_label ?: ($product->category_code ?: ($categoryid > 0 && is_object($langs) ? $langs->trans('Category').' '.$categoryid : '')),
+					'total_components' => 0,
+					'total_qty' => 0.0,
+					'total_ignored_qty' => 0.0,
+				);
+			}
+			$category = $summary['categories'][$categoryid];
+			$summary['lines'][] = array(
+				'source_line_id' => powerplantpvGetLineId($line),
+				'fk_product' => $pieceid,
+				'product_ref' => $product->ref,
+				'product_label' => $product->label,
+				'category_id' => $categoryid,
+				'category_code' => $category['category_code'],
+				'category_label' => $category['category_label'],
+				'source_qty' => $qty,
+				'components_to_create' => $components,
+				'ignored_qty' => $ignoredqty,
 			);
-		}
-
-		$summaryline = array(
-			'source_line_id' => powerplantpvGetLineId($line),
-			'fk_product' => $productid,
-			'product_ref' => $product['product_ref'],
-			'product_label' => $product['product_label'],
-			'category_id' => (int) $product['category_id'],
-			'category_code' => $product['category_code'],
-			'category_label' => $product['category_label'],
-			'source_qty' => $qty,
-			'components_to_create' => $components,
-			'ignored_qty' => $ignoredqty,
-		);
-
-		$summary['lines'][] = $summaryline;
-		$summary['total_components'] += $components;
-		$summary['total_ignored_qty'] += $ignoredqty;
-		$summary['categories'][$categorykey]['total_components'] += $components;
-		$summary['categories'][$categorykey]['total_qty'] += $qty;
-		$summary['categories'][$categorykey]['total_ignored_qty'] += $ignoredqty;
-
-		if ($ignoredqty > 0 && is_object($langs)) {
-			$summary['warnings'][] = $langs->trans('PowerPlantFractionalQuantityIgnored', $product['product_ref'], price($ignoredqty));
+			$summary['total_components'] += $components;
+			$summary['categories'][$categoryid]['total_components'] += $components;
+			$summary['categories'][$categoryid]['total_qty'] += $qty;
+			$summary['categories'][$categoryid]['total_ignored_qty'] += $ignoredqty;
 		}
 	}
 
@@ -2038,7 +2057,11 @@ function powerplantpvCreateComponentsFromOrigin($powerplant, $origin, $originid,
 	global $conf;
 
 	$db = $powerplant->db;
-	$summary = powerplantpvGetAutomaticMaterialSummary($origin, $originid, 1);
+	$summary = powerplantpvGetAutomaticMaterialSummary($origin, $originid, 1, $user);
+	if (!empty($summary['errors'])) {
+		$powerplant->error = $summary['errors'][0];
+		return -1;
+	}
 	if (empty($summary['total_components']) || empty($summary['lines'])) {
 		$powerplant->context['powerplantpv_material_summary'] = $summary;
 		return 0;

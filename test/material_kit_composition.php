@@ -1,0 +1,148 @@
+<?php
+/* Copyright (C) 2026 Pierre Ardoin <developpeur@lesmetiersdubatiment.fr>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+if (PHP_SAPI !== 'cli' || !isset($argv[1])) {
+	exit(1);
+}
+
+define('DOL_DOCUMENT_ROOT', $argv[1]);
+require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+require_once __DIR__.'/../lib/powerplantpv.lib.php';
+
+function dol_syslog($message, $level)
+{
+}
+
+function getEntity($element)
+{
+	return $element === 'product' ? '1,2' : '1';
+}
+
+function restrictedArea(...$args)
+{
+	return 1;
+}
+
+function dol_include_once($path)
+{
+	return 1; // The order fixture supplies the supported commercial-document contract.
+}
+
+function price($quantity)
+{
+	return (string) $quantity;
+}
+
+class Commande
+{
+	const STATUS_DRAFT = 0;
+	const STATUS_CLOSED = 3;
+	const STATUS_CANCELED = -1;
+
+	public $status = self::STATUS_CLOSED;
+	public $entity = 1;
+	public $lines = array();
+
+	public function fetch($id)
+	{
+		$this->lines = $GLOBALS['orderLines'];
+		$this->entity = $id;
+		return 1;
+	}
+
+	public function fetch_lines()
+	{
+		return count($this->lines);
+	}
+}
+
+class MaterialKitDatabase
+{
+	public $pdo;
+
+	public function __construct()
+	{
+		$this->pdo = new PDO('sqlite::memory:');
+	}
+
+	public function prefix() { return 'kit_'; }
+	public function sanitize($value) { return $value; }
+	public function escape($value) { return str_replace("'", "''", $value); }
+	public function query($sql) { return $this->pdo->query($sql); }
+	public function fetch_object($result) { return $result->fetchObject(); }
+	public function fetch_array($result) { return $result->fetch(PDO::FETCH_BOTH); }
+	public function num_rows($result)
+	{
+		$count = count($result->fetchAll());
+		$result->execute();
+		return $count;
+	}
+
+	public function free($result) { $result->closeCursor(); }
+}
+
+function expectMaterialKit(bool $condition, string $label): void
+{
+	if (!$condition) {
+		throw new RuntimeException($label);
+	}
+	echo "OK $label\n";
+}
+
+$db = new MaterialKitDatabase();
+$user = new class {
+	public $readProducts = true;
+
+	public function hasRight($module, $action)
+	{
+		return $action === 'lire' && ($module !== 'produit' || $this->readProducts);
+	}
+};
+$langs = new class {
+	public function trans($key, ...$args)
+	{
+		return implode(' ', array_merge(array($key), $args));
+	}
+};
+$db->pdo->exec("
+	CREATE TABLE kit_product (rowid INTEGER PRIMARY KEY, ref TEXT, label TEXT, entity INTEGER, fk_product_type INTEGER);
+	CREATE TABLE kit_product_association (rowid INTEGER PRIMARY KEY, fk_product_pere INTEGER, fk_product_fils INTEGER, qty REAL, incdec INTEGER, rang INTEGER);
+	CREATE TABLE kit_product_extrafields (fk_object INTEGER, categorie_photovoltaique INTEGER);
+	CREATE TABLE kit_c_powerplantpv_categorypv (rowid INTEGER, code TEXT, label TEXT);
+	CREATE TABLE kit_powerplantpv_powerplantcomp (fk_powerplant INTEGER, fk_product INTEGER, fk_status INTEGER, qty REAL, serial_number TEXT, commissioning_date TEXT, entity INTEGER);
+	INSERT INTO kit_product VALUES (1,'KIT','Kit',1,0),(2,'SUB','Sub-kit',2,0),(3,'PV','Panel',2,0),(4,'CLIP','Clip',1,0),(5,'LABOUR','Service',1,1),(6,'HIDDEN','Other entity',3,0);
+	INSERT INTO kit_product_association VALUES (1,1,2,2,1,1),(2,2,3,3,0,1),(3,1,3,1,0,2),(4,1,4,0.75,0,3),(5,1,5,1,0,4);
+	INSERT INTO kit_product_extrafields VALUES (3,7);
+	INSERT INTO kit_c_powerplantpv_categorypv VALUES (7,'MODULE','Panels');
+");
+$orderLines = array(
+	(object) array('id' => 11, 'fk_product' => 1, 'qty' => 2),
+	(object) array('id' => 12, 'fk_product' => 3, 'qty' => 1),
+);
+
+$catalog = new Product($db);
+$cache = array();
+$pieces = powerplantpvResolveMaterialProducts($catalog, 1, 2.0, $cache);
+expectMaterialKit(array_keys($pieces) === array(3, 4), 'nested kit resolves to physical leaves, including uncategorized products');
+expectMaterialKit($pieces[3]['quantity'] === 14.0 && $pieces[4]['quantity'] === 1.5, 'multiply across levels and sum repeated leaves regardless of stock setting');
+expectMaterialKit(powerplantpvResolveMaterialProducts($catalog, 4, 1.0, $cache) === array(), 'uncategorized standalone product stays out of composition');
+
+$summary = powerplantpvGetAutomaticMaterialSummary('commande', 1);
+expectMaterialKit($summary['total_components'] === 16 && $summary['lines'][0]['source_line_id'] === 11, 'closed order preview retains source line and counts whole pieces');
+expectMaterialKit($summary['total_ignored_qty'] === 0.5 && count($summary['warnings']) === 1, 'preview reports fractional remainder');
+$plant = (object) array('id' => 10, 'entity' => 2, 'db' => $db, 'context' => array());
+expectMaterialKit(powerplantpvCreateComponentsFromOrigin($plant, 'commande', 1, $user) === 16, 'order persists the previewed pieces');
+$persisted = $db->pdo->query('SELECT fk_product, COUNT(*) FROM kit_powerplantpv_powerplantcomp WHERE entity = 2 AND qty = 1 GROUP BY fk_product')->fetchAll(PDO::FETCH_KEY_PAIR);
+expectMaterialKit($persisted === array(3 => 15, 4 => 1), 'one row per piece in the plant owner entity');
+
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 2)['total_components'] === 0, 'order outside the source entity scope is refused');
+$user->readProducts = false;
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['errors'] === array('PowerPlantMaterialProductAccessDenied'), 'product read permission is required');
+$user->readProducts = true;
+$db->pdo->exec('INSERT INTO kit_product_association VALUES (6,2,6,1,0,2)');
+expectMaterialKit(powerplantpvCreateComponentsFromOrigin($plant, 'commande', 1, $user) < 0, 'an inaccessible nested component blocks creation');
+expectMaterialKit((int) $db->pdo->query('SELECT COUNT(*) FROM kit_powerplantpv_powerplantcomp')->fetchColumn() === 16, 'failed expansion adds no partial rows');
+$db->pdo->exec('UPDATE kit_product_association SET fk_product_fils = 1 WHERE rowid = 6');
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['errors'] === array('PowerPlantKitExpansionError'), 'cyclic kits are rejected');

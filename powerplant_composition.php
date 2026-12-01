@@ -362,6 +362,9 @@ $componentstatus = array(
 );
 
 $canedit = ($permissiontoadd && (int) $object->status === (int) $object::STATUS_DRAFT);
+$canaddmaterial = $canedit && (int) $object->id > 0
+	&& $user->hasRight('powerplantpv', 'powerplant', 'write')
+	&& $user->hasRight('produit', 'lire');
 $canmanagecomposition = ($permissiontoadd && (int) $object->status !== (int) $object::STATUS_CANCELED);
 if ($action === 'updateline' && !$canmanagecomposition) { accessforbidden(); }
 $serialimportcategories = powerplantpvSerialImportFetchCompositionCategories($object);
@@ -377,7 +380,7 @@ if ($canedit) {
 }
 $openingActions = array('addcomposition', 'editline', 'replaceline', 'configdc', 'serialimport');
 if (in_array($action, $openingActions, true)) {
-	$openingAllowed = ($action === 'addcomposition') ? $canedit : $canmanagecomposition;
+	$openingAllowed = ($action === 'addcomposition') ? $canaddmaterial : $canmanagecomposition;
 	if ($action === 'serialimport') {
 		$openingAllowed = $canimportserialnumbers;
 	}
@@ -391,15 +394,15 @@ if (in_array($action, $openingActions, true)) {
 		}
 	}
 }
-$showaddform = ($canedit && $action === 'addcomposition');
+$showaddform = ($canaddmaterial && $action === 'addcomposition');
 $openaddmodal = 0;
 if ($showaddform) {
 	$openaddmodal = 1;
 }
 $recalculateinstalledpower = 0;
 
-if ($action === 'createcomposition' && $canedit) {
-	if (!powerplantpv_check_token()) {
+if ($action === 'createcomposition') {
+	if (!$canaddmaterial || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !powerplantpv_check_token()) {
 		accessforbidden();
 	}
 
@@ -419,43 +422,59 @@ if ($action === 'createcomposition' && $canedit) {
 		$qty = 1;
 	}
 
-	$isallowedproduct = 0;
-	if ($fk_product > 0) {
-		$sqlcheck = "SELECT pe.fk_object FROM ".$db->prefix()."product_extrafields as pe";
-		$sqlcheck .= " WHERE pe.fk_object = ".((int) $fk_product);
-		$sqlcheck .= " AND pe.categorie_photovoltaique IS NOT NULL AND pe.categorie_photovoltaique <> ''";
-		$rescheck = $db->query($sqlcheck);
-		if ($rescheck && $db->num_rows($rescheck) > 0) {
-			$isallowedproduct = 1;
-		}
-	}
-
-	if ($fk_product > 0 && $isallowedproduct) {
-		$createerror = $db->begin() <= 0;
-		if ($createerror) { setEventMessages($db->lasterror(), null, 'errors'); }
-		$identityService = new PowerPlantPVEquipmentIdentity($db);
-		$i = 0;
-		$nbcreated = 0;
-		while (!$createerror && $i < $qty) {
-			$sql = 'INSERT INTO '.$db->prefix()."powerplantpv_powerplantcomp(fk_powerplant, fk_product, fk_status, qty, serial_number, commissioning_date, entity)";
-			$sql .= ' VALUES ('.((int) $object->id).', '.((int) $fk_product).', '.((int) $fk_status).', 1, \'\', '.$commissioning_date_sql.', '.$powerplantentity.')';
-			if ($db->query($sql)) {
-				$newId = (int) $db->last_insert_id($db->prefix().'powerplantpv_powerplantcomp');
-				if ($identityService->save((int) $object->id, $powerplantentity, $newId, '', '', true) < 0) {
-					$createerror = true;
-					setEventMessages($langs->trans($identityService->error), null, 'errors');
-					break;
-				}
-				$nbcreated++;
-			} else {
-				setEventMessages($db->lasterror(), null, 'errors');
-				$createerror = true;
+	$cache = array();
+	$catalog = new Product($db);
+	$pieces = $fk_product > 0 ? powerplantpvResolveMaterialProducts($catalog, $fk_product, (float) $qty, $cache) : array();
+	if ($pieces === null) {
+		setEventMessages($langs->trans('PowerPlantKitExpansionError'), null, 'errors');
+	} else {
+		$material = array();
+		$warnings = array();
+		foreach ($pieces as $productid => $piece) {
+			$quantity = round($piece['quantity'], 8);
+			$count = (int) floor($quantity);
+			if ($count > 0) {
+				$material[$productid] = $count;
 			}
-			$i++;
+			if ($quantity > $count) {
+				$warnings[] = $langs->trans('PowerPlantFractionalQuantityIgnored', $piece['product']->ref, price($quantity - $count));
+			}
 		}
-		if ($createerror) { $db->rollback(); $nbcreated = 0; } elseif ($db->commit() <= 0) { setEventMessages($db->lasterror(), null, 'errors'); $db->rollback(); $nbcreated = 0; }
-		if ($nbcreated > 0) {
-			$recalculateinstalledpower = 1;
+
+		if (!$material) {
+			setEventMessages($langs->trans('PowerPlantNoAutomaticMaterial'), $warnings, 'warnings');
+		} elseif ($db->begin() <= 0) {
+			setEventMessages($db->lasterror(), null, 'errors');
+		} else {
+			$identityService = new PowerPlantPVEquipmentIdentity($db);
+			$createerror = '';
+			foreach ($material as $productid => $count) {
+				for ($i = 0; $i < $count; $i++) {
+					$sql = "INSERT INTO ".$db->prefix()."powerplantpv_powerplantcomp(fk_powerplant, fk_product, fk_status, qty, serial_number, commissioning_date, entity)";
+					$sql .= " VALUES (".((int) $object->id).", ".$productid.", ".$fk_status.", 1, '', ".$commissioning_date_sql.", ".$powerplantentity.")";
+					if (!$db->query($sql)) {
+						$createerror = $db->lasterror() ?: $langs->trans('Error');
+						break 2;
+					}
+					$newId = (int) $db->last_insert_id($db->prefix().'powerplantpv_powerplantcomp');
+					if ($identityService->save((int) $object->id, $powerplantentity, $newId, '', '', true) < 0) {
+						$createerror = $langs->trans($identityService->error);
+						break 2;
+					}
+				}
+			}
+			if ($createerror === '' && powerplantRecalculateInstalledPower($object) < 0) {
+				$createerror = $object->error ?: $langs->trans('PowerPlantInstalledPowerRecalculationError');
+			}
+			if ($createerror === '' && $db->commit() > 0) {
+				if ($warnings) {
+					setEventMessages('', $warnings, 'warnings');
+				}
+				header('Location: '.dol_buildpath('/powerplantpv/powerplant_composition.php', 1).'?id='.(int) $object->id);
+				exit;
+			}
+			setEventMessages($createerror ?: ($db->lasterror() ?: $langs->trans('Error')), null, 'errors');
+			$db->rollback();
 		}
 	}
 
@@ -1135,6 +1154,8 @@ if ($id > 0 || !empty($ref)) {
 	}
 	if ($canedit) {
 		$arrayofmassactions['massdelete'] = img_picto('', 'delete', 'class="pictofixedwidth"').$langs->trans('Delete');
+	}
+	if ($canaddmaterial) {
 		$newcardbutton = dolGetButtonTitle($langs->trans('Add'), '', 'fa fa-plus-circle', $_SERVER['PHP_SELF'].'?id='.$object->id.'&action=addcomposition&token='.newToken());
 	}
 	if (!empty($arrayofmassactions)) {
@@ -1143,11 +1164,21 @@ if ($id > 0 || !empty($ref)) {
 	$showmassactions = !empty($arrayofmassactions);
 
 	$productsforcomposition = array();
-	$sqlproducts = "SELECT p.rowid, p.ref, p.label";
+	$productsforaddition = array();
+	$sqlproducts = "SELECT p.rowid, p.ref, p.label, pe.categorie_photovoltaique, p.fk_product_type";
+	if ($canaddmaterial) {
+		// Native kit associations also make uncategorized parent products selectable.
+		$hasKitChildren = "EXISTS (SELECT 1 FROM ".$db->prefix()."product_association as pa WHERE pa.fk_product_pere = p.rowid)";
+		$sqlproducts .= ", ".$hasKitChildren." as is_kit";
+	}
 	$sqlproducts .= " FROM ".$db->prefix()."product as p";
-	$sqlproducts .= " INNER JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
-	$sqlproducts .= " WHERE pe.categorie_photovoltaique IS NOT NULL AND pe.categorie_photovoltaique <> ''";
-	$sqlproducts .= " AND p.entity IN (".getEntity('product').")";
+	$sqlproducts .= " LEFT JOIN ".$db->prefix()."product_extrafields as pe ON pe.fk_object = p.rowid";
+	$sqlproducts .= " WHERE p.entity IN (".$db->sanitize(getEntity('product')).")";
+	$sqlproducts .= " AND ((pe.categorie_photovoltaique IS NOT NULL AND pe.categorie_photovoltaique <> '')";
+	if ($canaddmaterial) {
+		$sqlproducts .= " OR ".$hasKitChildren;
+	}
+	$sqlproducts .= ")";
 	$sqlproducts .= " ORDER BY p.ref ASC";
 	$resproducts = $db->query($sqlproducts);
 	if ($resproducts) {
@@ -1156,7 +1187,12 @@ if ($id > 0 || !empty($ref)) {
 			if (!empty($objproduct->label)) {
 				$productlabel .= ' - '.$objproduct->label;
 			}
-			$productsforcomposition[(int) $objproduct->rowid] = $productlabel;
+			if (!empty($objproduct->categorie_photovoltaique)) {
+				$productsforcomposition[(int) $objproduct->rowid] = $productlabel;
+			}
+			if ($canaddmaterial && (!empty($objproduct->is_kit) || (int) $objproduct->fk_product_type === Product::TYPE_PRODUCT)) {
+				$productsforaddition[(int) $objproduct->rowid] = $productlabel;
+			}
 		}
 	}
 
@@ -1172,7 +1208,7 @@ if ($id > 0 || !empty($ref)) {
 		print '<td>'.$langs->trans('PowerPlantCommissioningDate').'</td>';
 		print '</tr>';
 		print '<tr>';
-		print '<td>'.$form->selectarray('fk_product', $productsforcomposition, 0, 0, 0, '', 0, 0, 0, '', 'flat minwidth200imp maxwidth300').'</td>';
+		print '<td>'.$form->selectarray('fk_product', $productsforaddition, 0, 0, 0, '', 0, 0, 0, '', 'flat minwidth200imp maxwidth300').'</td>';
 		print '<td><input type="number" class="flat width50" min="1" name="qty" value="1"></td>';
 		print '<td>'.$form->selectarray('fk_status', $componentstatus, 4, 0, 0, '', 0, 0, 0, '', 'flat minwidth100').'</td>';
 		print '<td><input type="date" class="flat width125" name="commissioning_date" value=""></td>';
