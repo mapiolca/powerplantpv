@@ -135,7 +135,7 @@ expectMaterialKit($summary['total_ignored_qty'] === 0.5 && count($summary['warni
 $plant = (object) array('id' => 10, 'entity' => 2, 'db' => $db, 'context' => array());
 expectMaterialKit(powerplantpvCreateComponentsFromOrigin($plant, 'commande', 1, $user) === 16, 'order persists the previewed pieces');
 $persisted = $db->pdo->query('SELECT fk_product, COUNT(*) FROM kit_powerplantpv_powerplantcomp WHERE entity = 2 AND qty = 1 GROUP BY fk_product')->fetchAll(PDO::FETCH_KEY_PAIR);
-expectMaterialKit($persisted === array(3 => 15, 4 => 1), 'one row per piece in the plant owner entity');
+expectMaterialKit(array_map('intval', $persisted) === array(3 => 15, 4 => 1), 'one row per piece in the plant owner entity');
 
 expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 2)['total_components'] === 0, 'order outside the source entity scope is refused');
 $user->readProducts = false;
