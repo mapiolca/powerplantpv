@@ -690,11 +690,16 @@ function powerplantpvApplyOriginDefaults(&$powerplant, $origin, $originid)
  */
 function powerplantpvFetchOriginObjectWithLines($origin, $originid, $actor)
 {
+	$externalModules = getDolGlobalString('MAIN_MODULES_FOR_EXTERNAL');
+	if (!isModEnabled($origin) || !$actor->hasRight($origin, 'lire')
+		|| (!empty($actor->socid) && $externalModules !== '' && !in_array($origin, explode(',', $externalModules), true))) {
+		return null;
+	}
+
 	$sourceobject = powerplantpvFetchOriginObject($origin, $originid);
-	if (!$actor->hasRight($origin, 'lire')
-		|| !($sourceobject instanceof Commande || $sourceobject instanceof Propal)
+	if (!($sourceobject instanceof Commande || $sourceobject instanceof Propal)
 		|| !in_array((int) $sourceobject->entity, powerplantpvSanitizeIdArray(explode(',', getEntity($origin))), true)
-		|| !restrictedArea($actor, $origin, (int) $originid, '', '', 'fk_soc', 'rowid', 0, 1)
+		|| !checkUserAccessToObject($actor, array($origin), (int) $originid, '', '', 'fk_soc')
 		|| $sourceobject->fetch_lines() < 0) {
 		return null;
 	}

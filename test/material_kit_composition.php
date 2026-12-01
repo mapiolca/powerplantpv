@@ -8,7 +8,9 @@ if (PHP_SAPI !== 'cli' || !isset($argv[1])) {
 }
 
 define('DOL_DOCUMENT_ROOT', $argv[1]);
+define('MAIN_DB_PREFIX', 'kit_');
 require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
 require_once __DIR__.'/../lib/powerplantpv.lib.php';
 
 function dol_syslog($message, $level)
@@ -20,9 +22,24 @@ function getEntity($element)
 	return $element === 'product' ? '1,2' : '1';
 }
 
-function restrictedArea(...$args)
+function GETPOST($key, $type = '', $method = 0)
 {
-	return 1;
+	return $key === 'action' ? $GLOBALS['plantAction'] : '';
+}
+
+function isModEnabled($module)
+{
+	return in_array($module, array('commande', 'propal', 'societe'), true);
+}
+
+function getDolGlobalString($key)
+{
+	return $key === 'MAIN_MODULES_FOR_EXTERNAL' ? $GLOBALS['externalModules'] : '';
+}
+
+function getDolGlobalInt($key)
+{
+	return 0;
 }
 
 function dol_include_once($path)
@@ -92,14 +109,21 @@ function expectMaterialKit(bool $condition, string $label): void
 }
 
 $db = new MaterialKitDatabase();
-$user = new class {
+$plantAction = 'create';
+$externalModules = 'propal';
+class User
+{
+	public $id = 10;
+	public $socid = 0;
+	public $admin = 0;
 	public $readProducts = true;
 
 	public function hasRight($module, $action)
 	{
 		return $action === 'lire' && ($module !== 'produit' || $this->readProducts);
 	}
-};
+}
+$user = new User();
 $langs = new class {
 	public function trans($key, ...$args)
 	{
@@ -107,6 +131,10 @@ $langs = new class {
 	}
 };
 $db->pdo->exec("
+	CREATE TABLE kit_commande (rowid INTEGER PRIMARY KEY, entity INTEGER, fk_soc INTEGER);
+	CREATE TABLE kit_societe_commerciaux (fk_soc INTEGER, fk_user INTEGER);
+	INSERT INTO kit_commande VALUES (1,1,20),(2,2,20);
+	INSERT INTO kit_societe_commerciaux VALUES (20,10);
 	CREATE TABLE kit_product (rowid INTEGER PRIMARY KEY, ref TEXT, label TEXT, entity INTEGER, fk_product_type INTEGER);
 	CREATE TABLE kit_product_association (rowid INTEGER PRIMARY KEY, fk_product_pere INTEGER, fk_product_fils INTEGER, qty REAL, incdec INTEGER, rang INTEGER);
 	CREATE TABLE kit_product_extrafields (fk_object INTEGER, categorie_photovoltaique INTEGER);
@@ -130,7 +158,7 @@ expectMaterialKit($pieces[3]['quantity'] === 14.5, 'multiply across levels and s
 expectMaterialKit(powerplantpvResolveMaterialProducts($catalog, 4, 1.0, $cache) === array(), 'uncategorized standalone product stays out of composition');
 
 $summary = powerplantpvGetAutomaticMaterialSummary('commande', 1);
-expectMaterialKit($summary['total_components'] === 15 && $summary['lines'][0]['source_line_id'] === 11, 'closed order preview retains source line and counts whole pieces');
+expectMaterialKit($summary['total_components'] === 15 && $summary['lines'][0]['source_line_id'] === 11, 'plant creation previews a closed order with read-only order rights');
 expectMaterialKit($summary['total_ignored_qty'] === 0.5 && count($summary['warnings']) === 1, 'preview reports fractional remainder');
 $plant = (object) array('id' => 10, 'entity' => 2, 'db' => $db, 'context' => array());
 expectMaterialKit(powerplantpvCreateComponentsFromOrigin($plant, 'commande', 1, $user) === 15, 'order persists the previewed pieces');
@@ -138,6 +166,16 @@ $persisted = $db->pdo->query('SELECT fk_product, COUNT(*) FROM kit_powerplantpv_
 expectMaterialKit(array_map('intval', $persisted) === array(3 => 15), 'one row per piece in the plant owner entity');
 
 expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 2)['total_components'] === 0, 'order outside the source entity scope is refused');
+$user->id = 11;
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['total_components'] === 0, 'order outside the sales assignment is refused');
+$user->id = 10;
+$user->socid = 20;
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['total_components'] === 0, 'external user module restrictions are enforced');
+$externalModules = 'commande,propal';
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['total_components'] === 15, 'external user with the matching third party can read the order');
+$user->socid = 21;
+expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['total_components'] === 0, 'external user with a different third party cannot read the order');
+$user->socid = 0;
 $user->readProducts = false;
 expectMaterialKit(powerplantpvGetAutomaticMaterialSummary('commande', 1)['errors'] === array('PowerPlantMaterialProductAccessDenied'), 'product read permission is required');
 $user->readProducts = true;
