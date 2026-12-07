@@ -1,6 +1,12 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.11.0 — À publier
+## 1.12.0 — À publier
+
+- Compléter une centrale depuis un rapport de maintenance, un autocontrôle C&I ou un rapport résidentiel FR37. Le brouillon conserve le PRM/PDL, le raccordement et les compléments de composition. La finalisation fige ces données dans le rapport.
+- Après les signatures requises, un travail planifié transfère les compléments par centrale. Une centrale en conflit passe à « À vérifier » et les autres restent éligibles au transfert.
+- Après la mise à jour, actualiser le module dans Dolibarr pour créer la table des compléments et déclarer la tâche native, puis vérifier que celle-ci est active dans les entités concernées.
+
+## 1.11.0 — 2026-12-07
 
 - Éclatement des kits Dolibarr à la création d’une centrale depuis une commande ou une proposition signée, et lors d’un ajout dans l’onglet Composition matérielle. Les quantités des kits imbriqués se multiplient. Seuls les produits physiques classés dans une catégorie Photovoltaïque sont ajoutés, à raison d’une ligne par unité entière.
 
