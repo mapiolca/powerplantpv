@@ -2132,3 +2132,6 @@ PVResidentialEvidencePhotoDescription=Remove metadata before saving images.
 PVResidentialFileinfoRequired=The PHP Fileinfo extension is required.
 PVResidentialGdRequired=The PHP Fileinfo and GD extensions are required.
 PVResidentialGdExifRequired=The PHP Fileinfo, GD and EXIF extensions are required.
+PowerPlantPVListColumnOrder=Column order
+PowerPlantPVListColumnOrderDescription=Native column reordering in the power plant, maintenance, attestation and serial number lists.
+PowerPlantPVListColumnOrderUnavailable=Requires Dolibarr 25 or later with native column reordering.

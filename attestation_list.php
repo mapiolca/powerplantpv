@@ -31,6 +31,7 @@ if (!$res) {
 }
 
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+require_once __DIR__.'/class/powerplantpvcompatibility.class.php';
 require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 if (isModEnabled('project')) {
 	require_once DOL_DOCUMENT_ROOT.'/projet/class/project.class.php';
@@ -405,7 +406,11 @@ if ($search_all) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER['PHP_SELF'] : $contextpage;
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);
+$reorderColumns = PowerPlantPVCompatibility::isColumnReorderingAvailable() && !empty($conf->use_javascript_ajax);
+if ($reorderColumns) {
+	PowerPlantPVCompatibility::applyListColumnPositions($arrayfields, (string) ($user->conf->{'MAIN_POSITIONFIELDS_'.$varpage} ?? ''));
+}
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, (int) $reorderColumns);
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
 print '<div class="div-table-responsive">';
@@ -415,45 +420,49 @@ print '<tr class="liste_titre_filter">';
 if ($conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons('left').'</td>';
 }
-if (!empty($arrayfields['t.ref']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_ref" value="'.dol_escape_htmltag($search_ref).'"></td>';
-}
-if (!empty($arrayfields['t.type_code']['checked'])) {
-	print '<td class="liste_titre">'.$form->selectarray('search_type', PowerPlantPVAttestationTypes::getTypeLabels($langs), $search_type, 1, 0, 0, '', 0, 0, 0, '', 'flat maxwidth150').'</td>';
-}
-if (!empty($arrayfields['p.ref']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_powerplant" value="'.dol_escape_htmltag($search_powerplant).'"></td>';
-}
-if (!empty($arrayfields['s.nom']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_soc" value="'.dol_escape_htmltag($search_soc).'"></td>';
-}
-if (!empty($arrayfields['pr.ref']['checked'])) {
-	print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_project" value="'.dol_escape_htmltag($search_project).'"></td>';
-}
-if (!empty($arrayfields['t.date_attestation']['checked'])) {
-	print '<td class="liste_titre center">';
-	print '<div class="nowrap">'.$form->selectDate($search_date_attestation_start ? $search_date_attestation_start : '', 'search_date_attestation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
-	print '<div class="nowrap">'.$form->selectDate($search_date_attestation_end ? $search_date_attestation_end : '', 'search_date_attestation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
-	print '</td>';
-}
-if (!empty($arrayfields['t.status']['checked'])) {
-	print '<td class="liste_titre center">'.$form->selectarray('search_status', $statusFilterOptions, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'flat maxwidth125').'</td>';
-}
-if (!empty($arrayfields['t.date_signature']['checked'])) {
-	print '<td class="liste_titre center">';
-	print $form->selectyesno('search_signed', $search_signed, 1, false, 1);
-	print '<div class="nowrap">'.$form->selectDate($search_date_signature_start ? $search_date_signature_start : '', 'search_date_signature_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
-	print '<div class="nowrap">'.$form->selectDate($search_date_signature_end ? $search_date_signature_end : '', 'search_date_signature_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
-	print '</td>';
-}
-if (!empty($arrayfields['t.entity']['checked'])) {
-	print '<td class="liste_titre center">'.$form->multiselectarray('search_entity', $availableEntities, $search_entity, 0, 0, 'maxwidth150', 0, '100%').'</td>';
-}
-if (!empty($arrayfields['t.date_creation']['checked'])) {
-	print '<td class="liste_titre center"></td>';
-}
-if (!empty($arrayfields['t.tms']['checked'])) {
-	print '<td class="liste_titre center"></td>';
+foreach ($arrayfields as $columnKey => $column) {
+	if (empty($column['checked'])) {
+		continue;
+	}
+	switch ($columnKey) {
+		case 't.ref':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth100" name="search_ref" value="'.dol_escape_htmltag($search_ref).'"></td>';
+			break;
+		case 't.type_code':
+			print '<td class="liste_titre">'.$form->selectarray('search_type', PowerPlantPVAttestationTypes::getTypeLabels($langs), $search_type, 1, 0, 0, '', 0, 0, 0, '', 'flat maxwidth150').'</td>';
+			break;
+		case 'p.ref':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_powerplant" value="'.dol_escape_htmltag($search_powerplant).'"></td>';
+			break;
+		case 's.nom':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_soc" value="'.dol_escape_htmltag($search_soc).'"></td>';
+			break;
+		case 'pr.ref':
+			print '<td class="liste_titre"><input type="text" class="flat maxwidth150" name="search_project" value="'.dol_escape_htmltag($search_project).'"></td>';
+			break;
+		case 't.date_attestation':
+			print '<td class="liste_titre center">';
+			print '<div class="nowrap">'.$form->selectDate($search_date_attestation_start ? $search_date_attestation_start : '', 'search_date_attestation_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
+			print '<div class="nowrap">'.$form->selectDate($search_date_attestation_end ? $search_date_attestation_end : '', 'search_date_attestation_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
+			print '</td>';
+			break;
+		case 't.status':
+			print '<td class="liste_titre center">'.$form->selectarray('search_status', $statusFilterOptions, $search_status, 1, 0, 0, '', 0, 0, 0, '', 'flat maxwidth125').'</td>';
+			break;
+		case 't.date_signature':
+			print '<td class="liste_titre center">';
+			print $form->selectyesno('search_signed', $search_signed, 1, false, 1);
+			print '<div class="nowrap">'.$form->selectDate($search_date_signature_start ? $search_date_signature_start : '', 'search_date_signature_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
+			print '<div class="nowrap">'.$form->selectDate($search_date_signature_end ? $search_date_signature_end : '', 'search_date_signature_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
+			print '</td>';
+			break;
+		case 't.entity':
+			print '<td class="liste_titre center">'.$form->multiselectarray('search_entity', $availableEntities, $search_entity, 0, 0, 'maxwidth150', 0, '100%').'</td>';
+			break;
+		default:
+			print '<td class="liste_titre center"></td>';
+			break;
+	}
 }
 if (!$conf->main_checkbox_left_column) {
 	print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
@@ -493,62 +502,69 @@ if ($resql) {
 		if ($conf->main_checkbox_left_column) {
 			print '<td class="nowrap center"><input id="cb'.((int) $obj->rowid).'" class="flat checkforselect" type="checkbox" name="toselect[]" value="'.((int) $obj->rowid).'"></td>';
 		}
-		if (!empty($arrayfields['t.ref']['checked'])) {
-			print '<td>'.$tmp->getNomUrl(1).'</td>';
-		}
-		if (!empty($arrayfields['t.type_code']['checked'])) {
-			$type = PowerPlantPVAttestationTypes::getType($obj->type_code);
-			print '<td>'.dol_escape_htmltag(!empty($type['label']) ? $langs->trans($type['label']) : $obj->type_code).'</td>';
-		}
-		if (!empty($arrayfields['p.ref']['checked'])) {
-			$powerplantHtml = '';
-			if (!empty($obj->fk_powerplant)) {
-				$powerplant = new PowerPlant($db);
-				$powerplant->id = (int) $obj->fk_powerplant;
-				$powerplant->ref = (string) $obj->powerplant_ref;
-				$powerplant->label = (string) $obj->powerplant_label;
-				$powerplantHtml = $powerplant->getNomUrl(1);
+		foreach ($arrayfields as $columnKey => $column) {
+			if (empty($column['checked'])) {
+				continue;
 			}
-			print '<td>'.$powerplantHtml.'</td>';
-		}
-		if (!empty($arrayfields['s.nom']['checked'])) {
-			$thirdpartyHtml = '';
-			if (!empty($obj->fk_soc)) {
-				$soc = new Societe($db);
-				$soc->id = (int) $obj->fk_soc;
-				$soc->name = (string) $obj->thirdparty_name;
-				$thirdpartyHtml = $soc->getNomUrl(1);
+			switch ($columnKey) {
+				case 't.ref':
+					print '<td>'.$tmp->getNomUrl(1).'</td>';
+					break;
+				case 't.type_code':
+					$type = PowerPlantPVAttestationTypes::getType($obj->type_code);
+					print '<td>'.dol_escape_htmltag(!empty($type['label']) ? $langs->trans($type['label']) : $obj->type_code).'</td>';
+					break;
+				case 'p.ref':
+					$powerplantHtml = '';
+					if (!empty($obj->fk_powerplant)) {
+						$powerplant = new PowerPlant($db);
+						$powerplant->id = (int) $obj->fk_powerplant;
+						$powerplant->ref = (string) $obj->powerplant_ref;
+						$powerplant->label = (string) $obj->powerplant_label;
+						$powerplantHtml = $powerplant->getNomUrl(1);
+					}
+					print '<td>'.$powerplantHtml.'</td>';
+					break;
+				case 's.nom':
+					$thirdpartyHtml = '';
+					if (!empty($obj->fk_soc)) {
+						$soc = new Societe($db);
+						$soc->id = (int) $obj->fk_soc;
+						$soc->name = (string) $obj->thirdparty_name;
+						$thirdpartyHtml = $soc->getNomUrl(1);
+					}
+					print '<td>'.$thirdpartyHtml.'</td>';
+					break;
+				case 'pr.ref':
+					$projectHtml = '';
+					if (!empty($obj->fk_project) && class_exists('Project')) {
+						$project = new Project($db);
+						$project->id = (int) $obj->fk_project;
+						$project->ref = (string) $obj->project_ref;
+						$project->title = (string) $obj->project_title;
+						$projectHtml = $project->getNomUrl(1);
+					}
+					print '<td>'.$projectHtml.'</td>';
+					break;
+				case 't.date_attestation':
+					print '<td class="center">'.(!empty($obj->date_attestation) ? dol_print_date($db->jdate($obj->date_attestation), 'day') : '').'</td>';
+					break;
+				case 't.status':
+					print '<td class="center">'.$tmp->getLibStatut(5).'</td>';
+					break;
+				case 't.date_signature':
+					print '<td class="center">'.(!empty($obj->date_signature) ? dol_print_date($db->jdate($obj->date_signature), 'dayhour') : '').'</td>';
+					break;
+				case 't.entity':
+					print '<td class="center">'.((int) $obj->entity).'</td>';
+					break;
+				case 't.date_creation':
+					print '<td class="center">'.(!empty($obj->date_creation) ? dol_print_date($db->jdate($obj->date_creation), 'dayhour') : '').'</td>';
+					break;
+				case 't.tms':
+					print '<td class="center">'.(!empty($obj->tms) ? dol_print_date($db->jdate($obj->tms), 'dayhour') : '').'</td>';
+					break;
 			}
-			print '<td>'.$thirdpartyHtml.'</td>';
-		}
-		if (!empty($arrayfields['pr.ref']['checked'])) {
-			$projectHtml = '';
-			if (!empty($obj->fk_project) && class_exists('Project')) {
-				$project = new Project($db);
-				$project->id = (int) $obj->fk_project;
-				$project->ref = (string) $obj->project_ref;
-				$project->title = (string) $obj->project_title;
-				$projectHtml = $project->getNomUrl(1);
-			}
-			print '<td>'.$projectHtml.'</td>';
-		}
-		if (!empty($arrayfields['t.date_attestation']['checked'])) {
-			print '<td class="center">'.(!empty($obj->date_attestation) ? dol_print_date($db->jdate($obj->date_attestation), 'day') : '').'</td>';
-		}
-		if (!empty($arrayfields['t.status']['checked'])) {
-			print '<td class="center">'.$tmp->getLibStatut(5).'</td>';
-		}
-		if (!empty($arrayfields['t.date_signature']['checked'])) {
-			print '<td class="center">'.(!empty($obj->date_signature) ? dol_print_date($db->jdate($obj->date_signature), 'dayhour') : '').'</td>';
-		}
-		if (!empty($arrayfields['t.entity']['checked'])) {
-			print '<td class="center">'.((int) $obj->entity).'</td>';
-		}
-		if (!empty($arrayfields['t.date_creation']['checked'])) {
-			print '<td class="center">'.(!empty($obj->date_creation) ? dol_print_date($db->jdate($obj->date_creation), 'dayhour') : '').'</td>';
-		}
-		if (!empty($arrayfields['t.tms']['checked'])) {
-			print '<td class="center">'.(!empty($obj->tms) ? dol_print_date($db->jdate($obj->tms), 'dayhour') : '').'</td>';
 		}
 		if (!$conf->main_checkbox_left_column) {
 			print '<td class="nowrap center"><input id="cb'.((int) $obj->rowid).'" class="flat checkforselect" type="checkbox" name="toselect[]" value="'.((int) $obj->rowid).'"></td>';

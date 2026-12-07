@@ -28,6 +28,7 @@ class PowerPlantPVCompatibility
 {
 	public const MIN_PHP_VERSION = '8.0.0';
 	public const MIN_DOLIBARR_VERSION = '20.0.0';
+	public const COLUMN_REORDER_DOLIBARR_VERSION = '25.0.0';
 
 	/**
 	 * Check Dolibarr version.
@@ -38,6 +39,36 @@ class PowerPlantPVCompatibility
 	public static function isDolibarrVersionAtLeast($version)
 	{
 		return defined('DOL_VERSION') && version_compare(DOL_VERSION, $version, '>=');
+	}
+
+	/** Check the native column position endpoint, including Dolibarr 25 prereleases that provide it. */
+	public static function isColumnReorderingAvailable(): bool
+	{
+		return self::isDolibarrVersionAtLeast(self::COLUMN_REORDER_DOLIBARR_VERSION.'-alpha')
+			&& defined('DOL_DOCUMENT_ROOT')
+			&& is_readable(DOL_DOCUMENT_ROOT.'/core/ajax/changepositionfields.php');
+	}
+
+	/**
+	 * Apply the order saved by Dolibarr without changing visibility or dropping new columns.
+	 *
+	 * @param array<string,array{label:string,position?:int,checked?:int|string,enabled?:int|string}> $columns
+	 * @param string $savedPositions Native user preference (column key and zero-based position)
+	 */
+	public static function applyListColumnPositions(array &$columns, string $savedPositions): void
+	{
+		if ($savedPositions === '') {
+			return;
+		}
+
+		$positions = dolExplodeIntoArray($savedPositions, ',', ':');
+		$nextPosition = count($positions);
+		foreach ($columns as $key => &$column) {
+			$column['position'] = isset($positions[$key]) ? (int) $positions[$key] : $nextPosition++;
+		}
+		unset($column);
+
+		$columns = dol_sort_array($columns, 'position');
 	}
 
 	/**
@@ -158,6 +189,14 @@ class PowerPlantPVCompatibility
 		}
 
 		return array(
+			'list_column_order' => array(
+				'label' => 'PowerPlantPVListColumnOrder',
+				'description' => 'PowerPlantPVListColumnOrderDescription',
+				'min_dolibarr' => self::COLUMN_REORDER_DOLIBARR_VERSION,
+				'min_php' => self::MIN_PHP_VERSION,
+				'available' => self::isColumnReorderingAvailable(),
+				'reason' => 'PowerPlantPVListColumnOrderUnavailable',
+			),
 			'index_photos' => array(
 				'label' => 'PowerPlantPVIndexPhoto',
 				'description' => 'PowerPlantPVRequireIndexPhotoHelp',
