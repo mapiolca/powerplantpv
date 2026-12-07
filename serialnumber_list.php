@@ -53,6 +53,7 @@ if (!$res) {
 }
 
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+require_once __DIR__.'/class/powerplantpvcompatibility.class.php';
 dol_include_once('/powerplantpv/class/powerplant.class.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_powerplant.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_serialnumber.lib.php');
@@ -67,6 +68,7 @@ $fk_categorie = GETPOSTINT('fk_categorie');
 $export = GETPOST('export', 'alpha');
 $massaction = GETPOST('massaction', 'alpha');
 $toselect = GETPOST('toselect', 'array:int');
+$contextpage = 'powerplantpv_serialnumber_list';
 
 $limit = GETPOSTINT('limit');
 if (empty($limit) || $limit < 1) {
@@ -129,6 +131,10 @@ if (empty($object->id)) {
 $powerplantentity = (!empty($object->entity) ? (int) $object->entity : (int) $conf->entity);
 $isdraft = (isset($object->status) && ($object->status == $object::STATUS_DRAFT) ? 1 : 0);
 powerplantpvRequireSharedObjectReadAccess($user, $object, $permissiontoread, $isdraft);
+$reorderColumns = PowerPlantPVCompatibility::isColumnReorderingAvailable() && !empty($conf->use_javascript_ajax);
+if ($reorderColumns) {
+	include DOL_DOCUMENT_ROOT.'/core/actions_changeselectedfields.inc.php';
+}
 $serialimportcategories = powerplantpvSerialImportFetchCompositionCategories($object);
 $canimportserialnumbers = ($permissiontoadd && $permissiontoserialimport && (int) $object->status !== (int) $object::STATUS_CANCELED && !empty($serialimportcategories));
 if ($action === 'serialimport') {
@@ -357,6 +363,36 @@ if (!empty($arrayofmassactions)) {
 	$massactionbutton = $form->selectMassAction('', $arrayofmassactions);
 }
 $showmassactions = !empty($arrayofmassactions);
+$arrayfields = array(
+	'cpv.label' => array('label' => 'Category', 'checked' => 1, 'position' => 10),
+	'p.ref' => array('label' => 'Ref', 'checked' => 1, 'position' => 20),
+	'p.label' => array('label' => 'Label', 'checked' => 1, 'position' => 30),
+	'sn.serial_number' => array('label' => 'PowerPlantSerialNumber', 'checked' => 1, 'position' => 40),
+	'sn.datec' => array('label' => 'DateCreation', 'checked' => 1, 'position' => 50),
+	'u.lastname' => array('label' => 'User', 'checked' => 1, 'position' => 60),
+	'sn.source_file' => array('label' => 'SerialNumbersSourceFile', 'checked' => 1, 'position' => 70),
+);
+$selectedfields = '';
+if ($reorderColumns) {
+	PowerPlantPVCompatibility::applyListColumnPositions($arrayfields, (string) ($user->conf->{'MAIN_POSITIONFIELDS_'.$contextpage} ?? ''));
+	$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $conf->main_checkbox_left_column, 1);
+	// Dolibarr 25 reloads PHP_SELF without its query string after moving a column.
+	$listUrl = dol_buildpath('/powerplantpv/serialnumber_list.php', 1).'?'.$param
+		.'&sortfield='.urlencode($sortfield).'&sortorder='.urlencode($sortorder).'&page='.(int) $page;
+	$selectedfields = str_replace(
+		'window.location.href = "'.$_SERVER['PHP_SELF'].'";',
+		'window.location.href = '.json_encode($listUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).';',
+		$selectedfields
+	);
+}
+$actionOnLeft = !$reorderColumns || !empty($conf->main_checkbox_left_column);
+$showColumnControls = $showmassactions || $reorderColumns;
+if ($showmassactions) {
+	$selectedfields .= $form->showCheckAddButtons('checkforselect', 1);
+}
+$visibleColumns = array_filter($arrayfields, static function ($column) {
+	return !empty($column['checked']);
+});
 
 $buttons = '';
 if ($permissiontoserialexport) {
@@ -369,6 +405,9 @@ if ($permissiontoserialexport) {
 print '<form method="POST" id="serialNumberListForm" action="'.$_SERVER['PHP_SELF'].'">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="list">';
+if ($reorderColumns) {
+	print '<input type="hidden" name="formfilteraction" id="formfilteraction" value="list">';
+}
 print '<input type="hidden" name="id" value="'.((int) $object->id).'">';
 print '<input type="hidden" name="lineid" value="'.((int) $lineid).'">';
 print '<input type="hidden" name="fk_product" value="'.((int) $fk_product).'">';
@@ -429,16 +468,15 @@ print_barre_liste($langs->trans('SerialNumbers'), $page, $_SERVER['PHP_SELF'], $
 print '<div class="div-table-responsive">';
 print '<table class="tagtable liste centpercent">';
 print '<tr class="liste_titre">';
-if ($showmassactions) {
-	print_liste_field_titre($form->showCheckAddButtons('checkforselect', 1), $_SERVER['PHP_SELF'], '', '', $param, 'class="center"', $sortfield, $sortorder);
+if ($showColumnControls && $actionOnLeft) {
+	print_liste_field_titre($selectedfields, $_SERVER['PHP_SELF'], '', '', $param, 'class="center"', $sortfield, $sortorder);
 }
-print_liste_field_titre($langs->trans('Category'), $_SERVER['PHP_SELF'], 'cpv.label', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('Ref'), $_SERVER['PHP_SELF'], 'p.ref', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('Label'), $_SERVER['PHP_SELF'], 'p.label', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('PowerPlantSerialNumber'), $_SERVER['PHP_SELF'], 'sn.serial_number', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('DateCreation'), $_SERVER['PHP_SELF'], 'sn.datec', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('User'), $_SERVER['PHP_SELF'], 'u.lastname', '', $param, '', $sortfield, $sortorder);
-print_liste_field_titre($langs->trans('SerialNumbersSourceFile'), $_SERVER['PHP_SELF'], 'sn.source_file', '', $param, '', $sortfield, $sortorder);
+foreach ($visibleColumns as $columnKey => $column) {
+	print_liste_field_titre($langs->trans($column['label']), $_SERVER['PHP_SELF'], $columnKey, '', $param, '', $sortfield, $sortorder);
+}
+if ($showColumnControls && !$actionOnLeft) {
+	print_liste_field_titre($selectedfields, $_SERVER['PHP_SELF'], '', '', $param, 'class="center"', $sortfield, $sortorder);
+}
 print '</tr>';
 
 if ($resql && $db->num_rows($resql) > 0) {
@@ -451,23 +489,32 @@ if ($resql && $db->num_rows($resql) > 0) {
 			$username = (string) $obj->user_login;
 		}
 		print '<tr class="oddeven">';
-		if ($showmassactions) {
-			print '<td class="center">';
-			print '<input class="flat checkforselect" type="checkbox" name="toselect[]" value="'.((int) $obj->rowid).'">';
-			print '</td>';
+		$actionCell = '<td class="center">'.($showmassactions
+			? '<input class="flat checkforselect" type="checkbox" name="toselect[]" value="'.((int) $obj->rowid).'">'
+			: '').'</td>';
+		if ($showColumnControls && $actionOnLeft) {
+			print $actionCell;
 		}
-		print '<td>'.dol_escape_htmltag($obj->category_label).'</td>';
-		print '<td>'.dol_escape_htmltag($obj->product_ref).'</td>';
-		print '<td>'.dol_escape_htmltag($obj->product_label).'</td>';
-		print '<td>'.dol_escape_htmltag($obj->serial_number).'</td>';
-		print '<td>'.(!empty($obj->datec) ? dol_print_date($db->jdate($obj->datec), 'dayhour') : '').'</td>';
-		print '<td>'.dol_escape_htmltag($username).'</td>';
-		print '<td>'.dol_escape_htmltag($obj->source_file).'</td>';
+		$values = array(
+			'cpv.label' => dol_escape_htmltag($obj->category_label),
+			'p.ref' => dol_escape_htmltag($obj->product_ref),
+			'p.label' => dol_escape_htmltag($obj->product_label),
+			'sn.serial_number' => dol_escape_htmltag($obj->serial_number),
+			'sn.datec' => !empty($obj->datec) ? dol_print_date($db->jdate($obj->datec), 'dayhour') : '',
+			'u.lastname' => dol_escape_htmltag($username),
+			'sn.source_file' => dol_escape_htmltag($obj->source_file),
+		);
+		foreach ($visibleColumns as $columnKey => $column) {
+			print '<td>'.$values[$columnKey].'</td>';
+		}
+		if ($showColumnControls && !$actionOnLeft) {
+			print $actionCell;
+		}
 		print '</tr>';
 		$i++;
 	}
 } else {
-	print '<tr class="oddeven"><td colspan="'.($showmassactions ? 8 : 7).'"><span class="opacitymedium">'.$langs->trans('None').'</span></td></tr>';
+	print '<tr class="oddeven"><td colspan="'.(count($visibleColumns) + (int) $showColumnControls).'"><span class="opacitymedium">'.$langs->trans('None').'</span></td></tr>';
 }
 print '</table>';
 print '</div>';

@@ -94,6 +94,7 @@ include_once DOL_DOCUMENT_ROOT.'/core/lib/company.lib.php';
 // load module libraries
 include_once __DIR__.'/class/powerplant.class.php';
 include_once __DIR__.'/lib/powerplantpv_powerplant.lib.php';
+require_once __DIR__.'/class/powerplantpvcompatibility.class.php';
 // for other modules
 //dol_include_once('/othermodule/class/otherobject.class.php');
 
@@ -662,10 +663,17 @@ if (!empty($moreforfilter)) {
 }
 
 $varpage = empty($contextpage) ? $_SERVER["PHP_SELF"] : $contextpage;
-$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column);  // This also change content of $arrayfields with user setup
+$reorderColumns = PowerPlantPVCompatibility::isColumnReorderingAvailable() && !empty($conf->use_javascript_ajax);
+if ($reorderColumns) {
+	PowerPlantPVCompatibility::applyListColumnPositions($arrayfields, (string) ($user->conf->{'MAIN_POSITIONFIELDS_'.$varpage} ?? ''));
+}
+$htmlofselectarray = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $varpage, $conf->main_checkbox_left_column, (int) $reorderColumns);
 $selectedfields = (($mode != 'kanban' && $mode != 'kanbangroupby') ? $htmlofselectarray : '');
 $selectedfields .= (count($arrayofmassactions) ? $form->showCheckAddButtons('checkforselect', 1) : '');
 
+$listColumns = $reorderColumns ? array_keys($arrayfields) : array_map(static function ($key) {
+	return 't.'.$key;
+}, array_keys($object->fields));
 $environmentcolumnafterkey = '';
 if ($showenvironmentcolumn) {
 	foreach (array('fk_project', 'fk_soc', 'label', 'ref') as $candidatekey) {
@@ -690,7 +698,19 @@ if ($conf->main_checkbox_left_column) {
 	print '</td>';
 }
 $environmentcolumnprinted = 0;
-foreach ($object->fields as $key => $val) {
+foreach ($listColumns as $columnKey) {
+	if ($reorderColumns && str_starts_with($columnKey, 'ef.')) {
+		$allColumns = $arrayfields;
+		$arrayfields = array_intersect_key($arrayfields, array($columnKey => true));
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+		$arrayfields = $allColumns;
+		continue;
+	}
+	$key = substr($columnKey, 2);
+	if (!isset($object->fields[$key])) {
+		continue;
+	}
+	$val = $object->fields[$key];
 	//$searchkey = empty($search[$key]) ? '' : $search[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
@@ -743,7 +763,9 @@ if ($showenvironmentcolumn && empty($environmentcolumnprinted)) {
 	print '</td>';
 }
 // Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+if (!$reorderColumns) {
+	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_input.tpl.php';
+}
 
 // Fields from hook
 $parameters = array('arrayfields' => $arrayfields);
@@ -773,7 +795,19 @@ if ($conf->main_checkbox_left_column) {
 	$totalarray['nbfield']++;
 }
 $environmentcolumnprinted = 0;
-foreach ($object->fields as $key => $val) {
+foreach ($listColumns as $columnKey) {
+	if ($reorderColumns && str_starts_with($columnKey, 'ef.')) {
+		$allColumns = $arrayfields;
+		$arrayfields = array_intersect_key($arrayfields, array($columnKey => true));
+		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+		$arrayfields = $allColumns;
+		continue;
+	}
+	$key = substr($columnKey, 2);
+	if (!isset($object->fields[$key])) {
+		continue;
+	}
+	$val = $object->fields[$key];
 	$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 	if ($key == 'status') {
 		$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -800,7 +834,9 @@ if ($showenvironmentcolumn && empty($environmentcolumnprinted)) {
 	$totalarray['nbfield']++;
 }
 // Extra fields
-include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+if (!$reorderColumns) {
+	include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_search_title.tpl.php';
+}
 // Hook fields
 $parameters = array('arrayfields' => $arrayfields, 'param' => $param, 'sortfield' => $sortfield, 'sortorder' => $sortorder, 'totalarray' => &$totalarray);
 $reshook = $hookmanager->executeHooks('printFieldListTitle', $parameters, $object, $action); // Note that $action and $object may have been modified by hook
@@ -899,7 +935,19 @@ while ($i < $imaxinloop) {
 		}
 		// Fields
 		$environmentcolumnprinted = 0;
-		foreach ($object->fields as $key => $val) {
+		foreach ($listColumns as $columnKey) {
+			if ($reorderColumns && str_starts_with($columnKey, 'ef.')) {
+				$allColumns = $arrayfields;
+				$arrayfields = array_intersect_key($arrayfields, array($columnKey => true));
+				include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+				$arrayfields = $allColumns;
+				continue;
+			}
+			$key = substr($columnKey, 2);
+			if (!isset($object->fields[$key])) {
+				continue;
+			}
+			$val = $object->fields[$key];
 			$cssforfield = (empty($val['csslist']) ? (empty($val['css']) ? '' : $val['css']) : $val['csslist']);
 			if (in_array($val['type'], array('date', 'datetime', 'timestamp'))) {
 				$cssforfield .= ($cssforfield ? ' ' : '').'center';
@@ -973,7 +1021,9 @@ while ($i < $imaxinloop) {
 			}
 		}
 		// Extra fields
-		include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+		if (!$reorderColumns) {
+			include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_print_fields.tpl.php';
+		}
 		// Fields from hook
 		$parameters = array('arrayfields' => $arrayfields, 'object' => $object, 'obj' => $obj, 'i' => $i, 'totalarray' => &$totalarray);
 		$reshook = $hookmanager->executeHooks('printFieldListValue', $parameters, $object, $action); // Note that $action and $object may have been modified by hook

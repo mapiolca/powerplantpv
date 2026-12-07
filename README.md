@@ -4,6 +4,7 @@
 
 - Manage photovoltaic power plants in Dolibarr.
 - Track the material composition of a power plant by PV product category.
+- Expand native Dolibarr kits when creating a plant from a customer order or signed proposal, or adding equipment from the material composition tab. Nested kits contribute only physical products assigned to a PV category. Kit parents can be uncategorized. The quantity is multiplied at each level, and the plant keeps one line per whole unit.
 - In the composition status mass action, choose a common status and use **Apply to all lines** to fill the selected lines. Each line remains editable before saving with **Modify**.
 - Import PV Free technical data into existing Dolibarr PV module and inverter products from the detailed characteristics tab.
 - Import CSV/XLSX technical characteristics into existing Dolibarr PV module, inverter and battery products from the detailed characteristics tab, with unit-aware downloadable templates, preview and source traceability.

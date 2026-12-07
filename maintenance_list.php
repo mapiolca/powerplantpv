@@ -58,6 +58,7 @@ if (!$res) {
  * @var User $user
  */
 require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+require_once __DIR__.'/class/powerplantpvcompatibility.class.php';
 dol_include_once('/powerplantpv/lib/powerplantpv.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_maintenance.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_powerplant.lib.php');
@@ -72,9 +73,6 @@ $page = GETPOSTISSET('pageplusone') ? (GETPOSTINT('pageplusone') - 1) : GETPOSTI
 if (empty($page) || $page < 0 || GETPOST('button_search', 'alpha') || GETPOST('button_removefilter', 'alpha')) {
 	$page = 0;
 }
-$offset = $limit * $page;
-$pageprev = $page - 1;
-$pagenext = $page + 1;
 $sortfield = GETPOST('sortfield', 'aZ09');
 $sortorder = strtoupper(GETPOST('sortorder', 'aZ09'));
 $allowedSortFields = array('powerplant', 'thirdparty', 'contract', 'recurrence', 'period', 'last_intervention', 'status', 'entity');
@@ -139,7 +137,11 @@ $scheduler = new PowerPlantPVMaintenanceScheduler($db);
 $rows = $scheduler->getMaintenanceRows($user, $filters);
 $rows = powerplantpvMaintenanceSortRows($rows, $sortfield, $sortorder);
 $nbtotalofrecords = count($rows);
-$pagedRows = ($limit > 0) ? array_slice($rows, $offset, $limit) : $rows;
+if ($limit > 0 && $page * $limit >= $nbtotalofrecords) {
+	$page = 0;
+}
+// print_barre_liste() requires one extra row to detect the next page.
+$pagedRows = ($limit > 0) ? array_slice($rows, $page * $limit, $limit + 1) : $rows;
 $num = count($pagedRows);
 
 $powerplantOptions = powerplantpvGetSelectablePowerPlantOptions(null, $searchPowerplant > 0 ? array($searchPowerplant) : array());
@@ -208,7 +210,11 @@ $newcardbutton = dolGetButtonTitle($langs->trans('NewMaintenanceIntervention'), 
 print_barre_liste($title, $page, $_SERVER['PHP_SELF'], $param, $sortfield, $sortorder, '', $num, $nbtotalofrecords, 'fa-tools', 0, $newcardbutton, '', $limit);
 
 $actionColumnOnLeft = !empty($conf->main_checkbox_left_column);
-$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $conf->main_checkbox_left_column);
+$reorderColumns = PowerPlantPVCompatibility::isColumnReorderingAvailable() && !empty($conf->use_javascript_ajax);
+if ($reorderColumns) {
+	PowerPlantPVCompatibility::applyListColumnPositions($arrayfields, (string) ($user->conf->{'MAIN_POSITIONFIELDS_'.$contextpage} ?? ''));
+}
+$selectedfields = $form->multiSelectArrayWithCheckbox('selectedfields', $arrayfields, $contextpage, $conf->main_checkbox_left_column, (int) $reorderColumns);
 $visibleColumnCount = 1;
 foreach ($arrayfields as $field) {
 	if (!empty($field['checked'])) {
@@ -222,42 +228,43 @@ print '<tr class="liste_titre_filter">';
 if ($actionColumnOnLeft) {
 	print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons('left').'</td>';
 }
-if (!empty($arrayfields['powerplant']['checked'])) {
-	print '<td>'.$form->selectarray('search_fk_powerplant', $powerplantOptions, $searchPowerplant, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
-}
-if (!empty($arrayfields['thirdparty']['checked'])) {
-	print '<td>';
-	if (empty($user->socid)) {
-		print $form->select_company($searchSocid, 'search_fk_soc', '', 1, 0, 0, array(), 0, 'maxwidth150');
+foreach ($arrayfields as $columnKey => $column) {
+	if (empty($column['checked'])) {
+		continue;
 	}
-	print '</td>';
-}
-if (!empty($arrayfields['contract']['checked'])) {
-	print '<td></td>';
-}
-if (!empty($arrayfields['active_services']['checked'])) {
-	print '<td></td>';
-}
-if (!empty($arrayfields['prestations']['checked'])) {
-	print '<td>'.$form->selectarray('search_maintenance_service', $serviceOptions, $searchService, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
-}
-if (!empty($arrayfields['recurrence']['checked'])) {
-	print '<td></td>';
-}
-if (!empty($arrayfields['period']['checked'])) {
-	print '<td class="center">';
-	print '<div class="nowrap">'.$form->selectDate($searchDateStart > 0 ? $searchDateStart : '', 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
-	print '<div class="nowrap">'.$form->selectDate($searchDateEnd > 0 ? $searchDateEnd : '', 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
-	print '</td>';
-}
-if (!empty($arrayfields['last_intervention']['checked'])) {
-	print '<td>'.$form->selectarray('search_intervention_nature', $natureOptions, $searchNature, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
-}
-if (!empty($arrayfields['status']['checked'])) {
-	print '<td class="center">'.$form->selectarray('search_status', $statusOptions, $searchStatus, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth125').'</td>';
-}
-if (!empty($arrayfields['entity']['checked'])) {
-	print '<td class="center">'.$form->multiselectarray('search_entity', $entityOptions, $searchEntity, 0, 0, 'maxwidth150', 0, '100%').'</td>';
+	switch ($columnKey) {
+		case 'powerplant':
+			print '<td>'.$form->selectarray('search_fk_powerplant', $powerplantOptions, $searchPowerplant, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
+			break;
+		case 'thirdparty':
+			print '<td>';
+			if (empty($user->socid)) {
+				print $form->select_company($searchSocid, 'search_fk_soc', '', 1, 0, 0, array(), 0, 'maxwidth150');
+			}
+			print '</td>';
+			break;
+		case 'prestations':
+			print '<td>'.$form->selectarray('search_maintenance_service', $serviceOptions, $searchService, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
+			break;
+		case 'period':
+			print '<td class="center">';
+			print '<div class="nowrap">'.$form->selectDate($searchDateStart > 0 ? $searchDateStart : '', 'search_date_start', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('From')).'</div>';
+			print '<div class="nowrap">'.$form->selectDate($searchDateEnd > 0 ? $searchDateEnd : '', 'search_date_end', 0, 0, 1, '', 1, 0, 0, '', '', '', '', 1, '', $langs->trans('to')).'</div>';
+			print '</td>';
+			break;
+		case 'last_intervention':
+			print '<td>'.$form->selectarray('search_intervention_nature', $natureOptions, $searchNature, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth150').'</td>';
+			break;
+		case 'status':
+			print '<td class="center">'.$form->selectarray('search_status', $statusOptions, $searchStatus, 1, 0, 0, '', 0, 0, 0, '', 'maxwidth125').'</td>';
+			break;
+		case 'entity':
+			print '<td class="center">'.$form->multiselectarray('search_entity', $entityOptions, $searchEntity, 0, 0, 'maxwidth150', 0, '100%').'</td>';
+			break;
+		default:
+			print '<td></td>';
+			break;
+	}
 }
 if (!$actionColumnOnLeft) {
 	print '<td class="liste_titre center maxwidthsearch">'.$form->showFilterButtons().'</td>';
@@ -283,7 +290,7 @@ print '</tr>';
 if (empty($pagedRows)) {
 	print '<tr class="oddeven"><td colspan="'.$visibleColumnCount.'"><span class="opacitymedium">'.$langs->trans('NoRecordFound').'</span></td></tr>';
 } else {
-	$imax = ($limit > 0) ? min(count($pagedRows), $limit) : count($pagedRows);
+	$imax = ($limit > 0) ? min($num, $limit) : $num;
 	for ($i = 0; $i < $imax; $i++) {
 		$row = $pagedRows[$i];
 		$powerplant = $row['powerplant'];
@@ -300,41 +307,48 @@ if (empty($pagedRows)) {
 		if ($actionColumnOnLeft) {
 			print '<td class="center nowrap">'.$actionCellHtml.'</td>';
 		}
-		if (!empty($arrayfields['powerplant']['checked'])) {
-			print '<td class="nowrap">'.powerplantpvMaintenancePowerPlantLink($powerplant).'</td>';
-		}
-		if (!empty($arrayfields['thirdparty']['checked'])) {
-			print '<td>'.powerplantpvMaintenanceThirdPartyLink((int) $row['fk_soc']).'</td>';
-		}
-		if (!empty($arrayfields['contract']['checked'])) {
-			print '<td class="nowrap">'.powerplantpvMaintenanceContractLink((int) $row['contract_id'], !empty($contract['ref']) ? (string) $contract['ref'] : '').'</td>';
-		}
-		if (!empty($arrayfields['active_services']['checked'])) {
-			print '<td>'.powerplantpvMaintenanceRenderActiveServices($row['active_services']).'</td>';
-		}
-		if (!empty($arrayfields['prestations']['checked'])) {
-			print '<td>'.powerplantpvMaintenanceRenderPrestations($row['active_services']).'</td>';
-		}
-		if (!empty($arrayfields['recurrence']['checked'])) {
-			print '<td>'.dol_escape_htmltag(powerplantpvMaintenanceRecurrenceLabel((string) $row['recurrence'])).'</td>';
-		}
-		if (!empty($arrayfields['period']['checked'])) {
-			print '<td>'.powerplantpvMaintenanceFormatPeriod((int) $row['period_start'], (int) $row['period_end']).'</td>';
-		}
-		if (!empty($arrayfields['last_intervention']['checked'])) {
-			print '<td>';
-			if (is_array($displayedIntervention)) {
-				print powerplantpvMaintenanceInterventionDataLink($displayedIntervention);
-			} else {
-				print '<span class="opacitymedium">-</span>';
+		foreach ($arrayfields as $columnKey => $column) {
+			if (empty($column['checked'])) {
+				continue;
 			}
-			print '</td>';
-		}
-		if (!empty($arrayfields['status']['checked'])) {
-			print '<td class="center">'.powerplantpvMaintenanceStatusBadge((string) $row['status']).'</td>';
-		}
-		if (!empty($arrayfields['entity']['checked'])) {
-			print '<td class="center">'.powerplantGetEntityBadgeHtml((int) $row['entity']).'</td>';
+			switch ($columnKey) {
+				case 'powerplant':
+					print '<td class="nowrap">'.powerplantpvMaintenancePowerPlantLink($powerplant).'</td>';
+					break;
+				case 'thirdparty':
+					print '<td>'.powerplantpvMaintenanceThirdPartyLink((int) $row['fk_soc']).'</td>';
+					break;
+				case 'contract':
+					print '<td class="nowrap">'.powerplantpvMaintenanceContractLink((int) $row['contract_id'], !empty($contract['ref']) ? (string) $contract['ref'] : '').'</td>';
+					break;
+				case 'active_services':
+					print '<td>'.powerplantpvMaintenanceRenderActiveServices($row['active_services']).'</td>';
+					break;
+				case 'prestations':
+					print '<td>'.powerplantpvMaintenanceRenderPrestations($row['active_services']).'</td>';
+					break;
+				case 'recurrence':
+					print '<td>'.dol_escape_htmltag(powerplantpvMaintenanceRecurrenceLabel((string) $row['recurrence'])).'</td>';
+					break;
+				case 'period':
+					print '<td>'.powerplantpvMaintenanceFormatPeriod((int) $row['period_start'], (int) $row['period_end']).'</td>';
+					break;
+				case 'last_intervention':
+					print '<td>';
+					if (is_array($displayedIntervention)) {
+						print powerplantpvMaintenanceInterventionDataLink($displayedIntervention);
+					} else {
+						print '<span class="opacitymedium">-</span>';
+					}
+					print '</td>';
+					break;
+				case 'status':
+					print '<td class="center">'.powerplantpvMaintenanceStatusBadge((string) $row['status']).'</td>';
+					break;
+				case 'entity':
+					print '<td class="center">'.powerplantGetEntityBadgeHtml((int) $row['entity']).'</td>';
+					break;
+			}
 		}
 		if (!$actionColumnOnLeft) {
 			print '<td class="center nowrap">'.$actionCellHtml.'</td>';
