@@ -2133,3 +2133,6 @@ PVResidentialEvidencePhotoDescription=Suppression des métadonnées avant enregi
 PVResidentialFileinfoRequired=Extension PHP Fileinfo requise.
 PVResidentialGdRequired=Extensions PHP Fileinfo et GD requises.
 PVResidentialGdExifRequired=Extensions PHP Fileinfo, GD et EXIF requises.
+PowerPlantPVListColumnOrder=Ordre des colonnes
+PowerPlantPVListColumnOrderDescription=Réordonnancement natif des colonnes dans les listes des centrales, des maintenances, des attestations et des numéros de série.
+PowerPlantPVListColumnOrderUnavailable=Nécessite Dolibarr 25 ou ultérieur avec le sélecteur natif réordonnable.
