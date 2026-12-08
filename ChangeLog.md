@@ -1,6 +1,6 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.12.0 — À publier
+## 1.12.0 — 2026-12-08
 
 - Compléter une centrale depuis un rapport de maintenance, un autocontrôle C&I ou un rapport résidentiel FR37. Le brouillon conserve le PRM/PDL, le raccordement et les compléments de composition. La finalisation fige ces données dans le rapport.
 - Après les signatures requises, un travail planifié transfère les compléments par centrale. Une centrale en conflit passe à « À vérifier » et les autres restent éligibles au transfert.
