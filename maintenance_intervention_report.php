@@ -68,6 +68,7 @@ require_once __DIR__.'/class/powerplantpvinterventionnature.class.php';
 dol_include_once('/powerplantpv/class/powerplantpvreportdcmeasure.class.php');
 dol_include_once('/powerplantpv/class/powerplantpvpowerplantsummary.class.php');
 require_once __DIR__.'/class/powerplantpvreportpresentation.class.php';
+require_once __DIR__.'/lib/powerplantpv_reportcompletion.lib.php';
 dol_include_once('/fichinter/class/fichinter.class.php');
 require_once DOL_DOCUMENT_ROOT.'/core/lib/fichinter.lib.php';
 if (isModEnabled('project')) {
@@ -333,6 +334,40 @@ if ($action === 'view_index_photo') {
 	powerplantpvIndexPhotoDownload(powerplantpvReportIndexPhotoPath($field));
 }
 
+$completionService = new PowerPlantPVReportPlantCompletion($db);
+$canwriteplant = $user->hasRight('powerplantpv', 'powerplant', 'read') && $user->hasRight('powerplantpv', 'powerplant', 'write');
+$caneditcompletion = $caneditreport && $canwriteplant && !$report->isSaved() && !$partSignatures
+	&& $user->hasRight('powerplantpv', 'report', 'write');
+$completionPayload = array();
+$completionPayloadInvalid = false;
+if (($action === 'save_draft' || $action === 'save') && GETPOSTISSET('plant_completion', 2)) {
+	$completionJson = GETPOST('plant_completion', 'none', 2);
+	if (is_string($completionJson) && $completionJson !== '') {
+		$completionPayload = strlen($completionJson) <= 1048576 ? json_decode($completionJson, true, 32) : null;
+		$completionPayloadInvalid = !is_array($completionPayload);
+	}
+}
+if (($completionPayload || $completionPayloadInvalid) && !$caneditcompletion) {
+	accessforbidden();
+}
+if (GETPOSTINT('retry_plant_completion', 2) > 0) {
+	if (!$canwriteplant || !$permissiontowrite || $reportFetch <= 0 || !$report->isSaved() || !powerplantpvReportSubmittedTokenValid($token)) {
+		accessforbidden();
+	}
+	try {
+		$plantId = GETPOSTINT('retry_plant_completion', 2);
+		$entry = $completionService->forReport((int) $report->id, (int) $report->entity)[$plantId] ?? null;
+		if (!$entry || !$completionService->plantForAuthor($intervention, $user, $plantId)) {
+			accessforbidden();
+		}
+		$completionService->transfer((int) $entry->rowid, (int) $report->entity, true);
+	} catch (RuntimeException | JsonException $e) {
+		setEventMessages($langs->trans(PowerPlantPVReportPlantCompletion::DATABASE), null, 'errors');
+	}
+	header('Location: '.$_SERVER['PHP_SELF'].'?id='.(int) $id.'#powerplantpv-plant-completion');
+	exit;
+}
+
 $sensitiveActions = array('save_draft', 'save', 'validate_part', 'recalculate', 'upload_file', 'delete_file', 'add_dc_measure_line');
 if ($action === 'generate_serial_annex' && (!$cangenerateserialannex || !powerplantpvReportSubmittedTokenValid($token))) { accessforbidden(); }
 if (in_array($action, $sensitiveActions, true)) {
@@ -472,8 +507,11 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 	}
 	$status = ($action === 'save') ? PowerPlantPVReport::STATUS_SAVED : PowerPlantPVReport::STATUS_DRAFT;
 	$persistStatus = ($action === 'save') ? PowerPlantPVReport::STATUS_DRAFT : $status;
-	$saveerror = 0;
-	if ($reportFetch <= 0) {
+	$saveerror = (int) $completionPayloadInvalid;
+	if ($saveerror) {
+		setEventMessages($langs->trans(PowerPlantPVReportPlantCompletion::INVALID), null, 'errors');
+	}
+	if (!$saveerror && $reportFetch <= 0) {
 		$createdReport = $builder->createSnapshot($intervention, $user, $manualServiceIds, $persistStatus);
 		if ($createdReport instanceof PowerPlantPVReport) {
 			$report = $createdReport;
@@ -504,9 +542,23 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 		$values = powerplantpvReportGetSubmittedValues();
 		$dateValues = powerplantpvReportGetSubmittedDateValues();
 		$dcValues = powerplantpvReportGetSubmittedDcMeasures();
+		$result = 1;
+		$completionTransaction = false;
+		if ($completionPayload) {
+			$completionTransaction = $db->begin() > 0;
+			$state = $completionTransaction ? $report->readInterventionSignatureState($intervention, true) : null;
+			if (!$state || PowerPlantPVReport::interventionSignedByThirdParty((int) $state->signed_status)
+				|| !$report->lockUnsignedForEdit(true) || $report->fetchByIntervention($id) <= 0
+				|| (PowerPlantPVReportParts::isPartsReport($report) && $partsHelper->fetchSignatures($report, true) !== array())
+				|| !$completionService->save($report, $intervention, $user, $completionPayload)) {
+				$result = -1;
+				$message = $completionService->error ?: PowerPlantPVReportPlantCompletion::CONFLICT;
+				setEventMessages($langs->trans($message), null, 'errors');
+			}
+		}
 		$isResidential = $report->report_template_code === PowerPlantPVReportTemplate::CODE_RESIDENTIAL;
 		$requiredValidationFailed = 0;
-		if ($isResidential) {
+		if ($result >= 0 && $isResidential) {
 			$residential = new PowerPlantPVResidentialReport($db);
 			$submitted = GETPOST('residential', 'array', 2);
 			$residentialTree = $builder->loadReportTree((int) $report->id);
@@ -554,8 +606,10 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 			} else {
 				$builder->error = $db->lasterror();
 			}
-		} else {
-			$result = $builder->saveValues((int) $report->id, $values, $dateValues, $user, $persistStatus);
+		} elseif ($result >= 0) {
+			if ($result >= 0) {
+				$result = $builder->saveValues((int) $report->id, $values, $dateValues, $user, $persistStatus);
+			}
 			if ($result >= 0) {
 				$result = $builder->saveDcMeasureValues((int) $report->id, $dcValues, $user, $legacyVoltageCard);
 			}
@@ -574,6 +628,17 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 				$result = -1;
 				$requiredValidationFailed = 1;
 				setEventMessages(null, $photoErrors, 'errors');
+			}
+		}
+		if ($completionTransaction) {
+			if ($result >= 0) {
+				$result = $builder->recalculateSnapshot($report, $intervention, $user, $manualServiceIds, PowerPlantPVReport::STATUS_DRAFT);
+			}
+			if ($result >= 0 && $db->commit() <= 0) {
+				$result = -1;
+			}
+			if ($result < 0) {
+				$db->rollback();
 			}
 		}
 		if ($result >= 0 && (string) $status === PowerPlantPVReport::STATUS_SAVED && PowerPlantPVReportParts::isPartsReport($report)) {
@@ -773,6 +838,7 @@ $title = $langs->trans('PowerPlantPVReportTab');
 
 $morejs = array('/powerplantpv/js/powerplantpv_report.js?v='.(int) filemtime(__DIR__.'/js/powerplantpv_report.js'));
 if (!empty($conf->use_javascript_ajax)) {
+	$morejs[] = '/powerplantpv/js/powerplantpv_reportcompletion.js?v='.(int) filemtime(__DIR__.'/js/powerplantpv_reportcompletion.js');
 	$morejs[] = '/powerplantpv/js/powerplantpv_residential.js?v='.(int) filemtime(__DIR__.'/js/powerplantpv_residential.js');
 }
 if ($signatureRole !== '' || !empty($partSigning)) {
@@ -881,13 +947,13 @@ if ($reportFetch > 0) {
 		setEventMessages($builder->error, $builder->errors, 'errors');
 	} elseif (empty($tree['sections'])) {
 		$emptyExistingSnapshot = true;
-		$diagnosticTree = $builder->buildPreviewTree($intervention, $manualServiceIds);
+		$diagnosticTree = $builder->buildPreviewTree($intervention, $manualServiceIds, (int) $report->id);
 		if (is_array($diagnosticTree)) {
 			$tree = $diagnosticTree;
 		}
 	} elseif (powerplantpvReportTreeHasNonDcSectionWithoutFields($tree)) {
 		$invalidExistingSnapshot = true;
-		$diagnosticTree = $builder->buildPreviewTree($intervention, $manualServiceIds);
+		$diagnosticTree = $builder->buildPreviewTree($intervention, $manualServiceIds, (int) $report->id);
 		if (is_array($diagnosticTree)) {
 			$tree = $diagnosticTree;
 		}
@@ -977,6 +1043,8 @@ if (is_array($tree) && empty($tree['can_generate'])) {
 		print '</div>';
 	}
 
+	powerplantpvRenderReportCompletion($completionService, $report, $intervention, $user, $caneditcompletion && !$residentialUpgrade, $canwriteplant && $permissiontowrite, $completionPayload ?: array(), $langs);
+
 	$renderEditableFields = $caneditreport && !$residentialUpgrade && (!$isResidentialTree || $residentialContext);
 	if (!empty($conf->use_javascript_ajax)) {
 		print '<div class="powerplantpv-report-navigation" data-report-contents-label="'.dol_escape_htmltag($langs->transnoentities('PowerPlantPVReportContents')).'">';
@@ -1034,7 +1102,8 @@ if (is_array($tree) && empty($tree['can_generate'])) {
 	print '</form>';
 
 	print '<div class="center powerplantpv-report-actions" id="powerplantpv-report-signatures">';
-	if ($reportFetch > 0 && !$treeIsParts && $report->isSaved() && !$snapshotNeedsRebuild && !$thirdPartySigned && $permissiontowrite) {
+	$clientSignaturesAvailable = !$treeIsParts || PowerPlantPVReportParts::hasFinalApprovals($partSignatures, $report->technicalSignatureEnabled());
+	if ($reportFetch > 0 && $clientSignaturesAvailable && $report->isSaved() && !$snapshotNeedsRebuild && !$thirdPartySigned && $permissiontowrite) {
 		$signatureUrl = powerplantpvReportGetInterventionOnlineSignatureUrl($intervention);
 		if ($signatureUrl !== '') {
 			print dolGetButtonAction($langs->trans('PowerPlantPVReportSignButton'), '', 'default', $signatureUrl);
@@ -1442,10 +1511,24 @@ function powerplantpvReportFindMissingRequiredFields($reportId, $onlySectionIds 
 		return -1;
 	}
 
+	$sectionObject = new PowerPlantPVReportSection($db);
+	$sections = $sectionObject->fetchAllByReport((int) $reportId);
+	if (!is_array($sections)) {
+		return -1;
+	}
+	// Historical fields without a snapshot section are absent from the form.
+	$sectionIds = array_fill_keys(array_map(static fn ($section) => (int) $section->id, $sections), true);
+	if (is_array($onlySectionIds)) {
+		$sectionIds = array_intersect_key($sectionIds, $onlySectionIds);
+	}
+
 	$missing = array();
 	$connections = $connectionConflicts = array();
 	foreach ($fields as $field) {
 		$sectionId = (int) $field->fk_report_section;
+		if (!isset($sectionIds[$sectionId])) {
+			continue;
+		}
 		if ($field->field_code === 'RES_CONNECTION') {
 			$connections[$sectionId] = (string) $field->value_text;
 		} elseif ($field->field_code === 'RES_CONNECTION_HISTORY' && trim((string) $field->value_text) !== '') {
@@ -1454,13 +1537,13 @@ function powerplantpvReportFindMissingRequiredFields($reportId, $onlySectionIds 
 	}
 	foreach ($fields as $field) {
 		$sectionId = (int) $field->fk_report_section;
+		if (!isset($sectionIds[$sectionId])) {
+			continue;
+		}
 		$isRequired = !empty($field->is_required)
 			|| ($field->field_code === 'RES_CONNECTION_WIFI' && ($connections[$sectionId] ?? '') === 'WIFI')
 			|| ($field->field_code === 'RES_CONNECTION' && isset($connectionConflicts[$sectionId]));
 		if (!$isRequired) {
-			continue;
-		}
-		if (is_array($onlySectionIds) && empty($onlySectionIds[(int) $field->fk_report_section])) {
 			continue;
 		}
 		if (!empty($field->readonly) || (int) $field->visible_form <= 0 || PowerPlantPVReportPresentation::isRetiredProductionField((string) $field->field_code)

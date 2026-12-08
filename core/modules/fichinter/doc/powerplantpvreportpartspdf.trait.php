@@ -39,6 +39,7 @@ trait PowerPlantPVReportPartsPdf
 		}
 
 		$this->partsCover($pdf, $dataset, $rowsByPart, $signatures, $definitions, $langs);
+		$this->renderReportPlantCompletion($pdf, $dataset['powerplants'], $langs);
 		foreach ($definitions as $partCode => $definition) {
 			$this->visualHeaderSubtitle = $langs->transnoentities('PowerPlantPVAutocontrolHeaderPart', (string) ($dataset['intervention']->ref ?? ''), $definition['number'], count($definitions), $langs->transnoentities($definition['short']));
 			$this->completePageFooter($pdf, 1);

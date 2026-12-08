@@ -239,9 +239,10 @@ class PowerPlantPVReportParts
 	 * Fetch the signatures of a report.
 	 *
 	 * @param	PowerPlantPVReport	$report	Report
+	 * @param	bool					$lock	Read the latest signatures within an enclosing transaction
 	 * @return	array<string,array<string,stdClass>>|int	Part => role => signature row, <0 on error
 	 */
-	public function fetchSignatures(PowerPlantPVReport $report)
+	public function fetchSignatures(PowerPlantPVReport $report, bool $lock = false)
 	{
 		$signatures = array();
 		if ((int) $report->id <= 0) {
@@ -251,7 +252,7 @@ class PowerPlantPVReportParts
 		$sql .= " FROM ".$this->db->prefix()."powerplantpv_report_part_signature";
 		$sql .= " WHERE entity = ".((int) $report->entity)." AND fk_report = ".((int) $report->id);
 		$sql .= " AND signer_role NOT LIKE 'archived-%'";
-		$sql .= " ORDER BY date_sign ASC, rowid ASC";
+		$sql .= " ORDER BY date_sign ASC, rowid ASC".($lock ? " FOR UPDATE" : "");
 		$resql = $this->db->query($sql);
 		if (!$resql) {
 			$this->setError($this->db->lasterror());
@@ -458,6 +459,17 @@ class PowerPlantPVReportParts
 		}
 
 		return $missing;
+	}
+
+	/**
+	 * @param array<string,array<string,stdClass>> $signatures Active signatures indexed by part and role
+	 */
+	public static function hasFinalApprovals(array $signatures, bool $technicalSignatureEnabled): bool
+	{
+		$required = self::roles(self::FINAL_CODE, $technicalSignatureEnabled);
+		$final = $signatures[self::FINAL_CODE] ?? array();
+
+		return !self::unsignedParts($signatures) && !array_diff_key($required, $final);
 	}
 
 	/**

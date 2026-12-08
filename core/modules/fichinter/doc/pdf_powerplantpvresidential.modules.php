@@ -38,6 +38,7 @@ class pdf_powerplantpvresidential extends pdf_powerplantpvreport
 			return !empty($row['section']->visible_pdf);
 		});
 		$this->renderResidentialOverview($pdf, $dataset, $sections, $outputlangs);
+		$this->renderReportPlantCompletion($pdf, $dataset['powerplants'], $outputlangs);
 
 		$sectionNumber = 1;
 		$previousCode = '';

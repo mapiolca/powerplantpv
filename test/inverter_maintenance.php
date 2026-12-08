@@ -221,18 +221,18 @@ class PowerPlantPVReportField
 	public function __construct($db) {}
 	public function fetchAllByReport($id, $sort = '', $order = '') { return self::$rows; }
 }
-class PowerPlantPVReportEquipment
+class PowerPlantPVReportSection
 {
 	public function __construct($db) {}
-	public function fetchAllByReport($id, $sort = '', $order = '') { return array((object) array('equipment_type' => 'INVERTER', 'equipment_marker' => '', 'equipment_identification' => '', 'qty' => 2, 'fk_powerplant_line' => 9232)); }
+	public function fetchAllByReport($id) { return array((object) array('id' => 1)); }
 }
 $langs = new class {
 	public $defaultlang = 'fr_FR';
 	public function trans($key) { return $key; }
 };
-$requiredField = (object) array('is_required' => 1, 'readonly' => 0, 'visible_form' => 1, 'field_type' => 'number', 'field_code' => 'TEST', 'field_label' => 'Mesure requise', 'value_number' => 0);
+$requiredField = (object) array('fk_report_section' => 1, 'is_required' => 1, 'readonly' => 0, 'visible_form' => 1, 'field_type' => 'number', 'field_code' => 'TEST', 'field_label' => 'Mesure requise', 'value_number' => 0);
 PowerPlantPVReportField::$rows = array($requiredField);
-checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array(), 'Completed report with zero measurement and legacy unnamed inverters may finalize');
+checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array(), 'Completed report with zero measurement may finalize');
 $requiredField->value_number = null;
 checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array('Mesure requise'), 'Missing required measurement still blocks finalization');
 $requiredField->field_type = 'yesno'; $requiredField->value_text = '0';
@@ -242,6 +242,8 @@ $requiredField->value_text = 'not_applicable';
 checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array(), 'Cabinet cleaning can be marked not applicable');
 $requiredField->field_code = 'BOX_SECTION_SWITCH';
 checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array('Mesure requise'), 'Other yes/no checks still require an explicit yes or no');
+$requiredField->fk_report_section = 2;
+checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array(), 'A historical field outside the report sections cannot block finalization');
 
 require_once dirname(__DIR__).'/class/powerplantpvinverterproduction.class.php';
 require_once dirname(__DIR__).'/class/powerplantpvreportillustration.class.php';
@@ -272,6 +274,7 @@ foreach (array($injection, $previousInjection, $commonInjection) as $reading) {
 }
 checkMaintenance(powerplantpvReportFilterRenderableFields(array($injection, $previousInjection, $commonInjection)) === array($commonInjection), 'Existing report fields hide both inverter injection readings and retain the common meter');
 $injection->value_number = null;
+$injection->fk_report_section = 1;
 PowerPlantPVReportField::$rows = array($injection);
 checkMaintenance(powerplantpvReportFindMissingRequiredFields(1) === array(), 'A legacy required inverter injection field cannot block finalization');
 $reexpanded = PowerPlantPVInverterProduction::expand($expanded);

@@ -77,7 +77,7 @@ class modPowerPlantPV extends DolibarrModules
 		$this->editor_squarred_logo = '';					// Must be image filename into the module/img directory followed with @modulename. Example: 'myimage.png@powerplantpv'
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr', 'dolibarr_deprecated', 'experimental_deprecated' or a version string like 'x.y.z'
-		$this->version = '1.11.0';
+		$this->version = '1.12.0';
 		// Url to the file with your last numberversion of this module
 		//$this->url_last_version = 'http://www.example.com/versionmodule.txt';
 
@@ -470,6 +470,20 @@ class modPowerPlantPV extends DolibarrModules
 				'comment' => 'PowerPlantPVMaintenanceMonthlyReminderCronComment',
 				'frequency' => 1,
 				'unitfrequency' => 2678400,
+				'status' => 1,
+				'test' => 'isModEnabled("powerplantpv") && getDolGlobalInt("POWERPLANTPV_MAINTENANCE_ENABLE", 1)',
+				'priority' => 50,
+			),
+			3 => array(
+				'label' => 'PowerPlantPVCompletionCron',
+				'jobtype' => 'method',
+				'class' => '/powerplantpv/class/powerplantpvreportplantcompletion.class.php',
+				'objectname' => 'PowerPlantPVReportPlantCompletion',
+				'method' => 'runTransfers',
+				'parameters' => '',
+				'comment' => 'PowerPlantPVCompletionCronComment',
+				'frequency' => 5,
+				'unitfrequency' => 60,
 				'status' => 1,
 				'test' => 'isModEnabled("powerplantpv") && getDolGlobalInt("POWERPLANTPV_MAINTENANCE_ENABLE", 1)',
 				'priority' => 50,
