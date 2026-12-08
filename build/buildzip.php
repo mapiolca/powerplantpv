@@ -256,7 +256,8 @@ function zipDir($folder, &$zip, $root = "")
 			continue;
 		} //skip . ..
 		$src = $folder . '/' . $f;
-		$dst = substr($f->getPathname(), strlen($root));
+		// ZipArchive entry names must use forward slashes so the package can be installed on any OS.
+		$dst = str_replace('\\', '/', substr($f->getPathname(), strlen($root)));
 		if ($f->isDir()) {
 			if ($zip->addEmptyDir($dst)) {
 				if (zipDir($src, $zip, $root)) {
