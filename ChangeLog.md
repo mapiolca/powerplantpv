@@ -1,5 +1,9 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.13.0 — En développement
+
+- Ouverture du cycle de planification des maintenances. Le [périmètre du lot 1](docs/maintenance/lot-1.md) reste à implémenter.
+
 ## 1.12.0 — 2026-12-08
 
 - Compléter une centrale depuis un rapport de maintenance, un autocontrôle C&I ou un rapport résidentiel FR37. Le brouillon conserve le PRM/PDL, le raccordement et les compléments de composition. La finalisation fige ces données dans le rapport.

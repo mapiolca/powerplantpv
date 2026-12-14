@@ -1,5 +1,7 @@
 # POWERPLANTPV FOR [DOLIBARR ERP & CRM](https://www.dolibarr.org)
 
+Version **1.13.0** is in development. See the [maintenance planning scope](docs/maintenance/lot-1.md).
+
 ## Features
 
 - Manage photovoltaic power plants in Dolibarr.
