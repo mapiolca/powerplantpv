@@ -28,6 +28,7 @@ class PowerPlantPVCompatibility
 {
 	public const MIN_PHP_VERSION = '8.0.0';
 	public const MIN_DOLIBARR_VERSION = '20.0.0';
+	public const PLANT_SUBTITLE_VERSION = '24.0.0';
 	public const COLUMN_REORDER_DOLIBARR_VERSION = '25.0.0';
 
 	/**
@@ -189,6 +190,14 @@ class PowerPlantPVCompatibility
 		}
 
 		return array(
+			'plant_subtitle' => array(
+				'label' => 'PowerPlantPVPlantSubtitle',
+				'description' => 'PowerPlantPVPlantSubtitleDescription',
+				'min_dolibarr' => self::PLANT_SUBTITLE_VERSION,
+				'min_php' => self::MIN_PHP_VERSION,
+				'available' => self::isDolibarrVersionAtLeast(self::PLANT_SUBTITLE_VERSION),
+				'reason' => self::isDolibarrVersionAtLeast(self::PLANT_SUBTITLE_VERSION) ? '' : 'PowerPlantPVPlantSubtitleUnavailable',
+			),
 			'list_column_order' => array(
 				'label' => 'PowerPlantPVListColumnOrder',
 				'description' => 'PowerPlantPVListColumnOrderDescription',

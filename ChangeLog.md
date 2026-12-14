@@ -1,5 +1,10 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.12.1 — En préparation
+
+- Dès Dolibarr 24, le libellé de la centrale apparaît sous sa référence dans les maintenances et dans la liste des centrales lorsque la colonne « Libellé » est masquée. Cette colonne reste disponible pour filtrer et trier. Elle est masquée par défaut, sans modifier les préférences enregistrées.
+- Aucun changement pour Dolibarr 20 à 23. Aucune migration nécessaire.
+
 ## 1.12.0 — 2026-12-08
 
 - Compléter une centrale depuis un rapport de maintenance, un autocontrôle C&I ou un rapport résidentiel FR37. Le brouillon conserve le PRM/PDL, le raccordement et les compléments de composition. La finalisation fige ces données dans le rapport.

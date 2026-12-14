@@ -313,7 +313,8 @@ if (empty($pagedRows)) {
 			}
 			switch ($columnKey) {
 				case 'powerplant':
-					print '<td class="nowrap">'.powerplantpvMaintenancePowerPlantLink($powerplant).'</td>';
+					print '<td class="nowrap">'.powerplantpvMaintenancePowerPlantLink($powerplant)
+						.powerplantListSubtitle((string) $powerplant->label).'</td>';
 					break;
 				case 'thirdparty':
 					print '<td>'.powerplantpvMaintenanceThirdPartyLink((int) $row['fk_soc']).'</td>';

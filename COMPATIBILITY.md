@@ -6,6 +6,14 @@ Copyright (C) 2026  Pierre Ardoin <developpeur@lesmetiersdubatiment.fr>
 
 Dolibarr v20.0.
 
+## Libellés sous les références (1.12.1)
+
+Les listes des centrales et des maintenances conservent leur présentation en v20 à v23.
+Le thème Eldy fournit `small opacitymedium` en 24.0.0 et 24.0.1, puis `spantitle` à partir de 24.0.2
+(`htdocs/theme/eldy/global.inc.php`). Le rendu suit la liste des projets de la v25.0.0-beta
+(`htdocs/projet/list.php`, révision `f59f84743ed6`). Vérification des sources le 14 décembre 2026.
+Pour retrouver le filtre et le tri du libellé, afficher la colonne « Libellé » dans la liste des centrales.
+
 ## Version 1.5.0 — attestations
 
 Le classement utilise les codes du dictionnaire photovoltaïque existant du module. Il ne dépend d'aucune nouvelle

@@ -25,6 +25,20 @@
 
 dol_include_once('/powerplantpv/lib/powerplantpv.lib.php');
 
+/** Render a secondary line only when the plant label has no separate column. */
+function powerplantListSubtitle(string $label, bool $hasLabelColumn = false): string
+{
+	if ($hasLabelColumn || trim($label) === '' || !PowerPlantPVCompatibility::isDolibarrVersionAtLeast(PowerPlantPVCompatibility::PLANT_SUBTITLE_VERSION)) {
+		return '';
+	}
+
+	// Eldy introduced spantitle in 24.0.2.
+	$style = PowerPlantPVCompatibility::isDolibarrVersionAtLeast('24.0.2') ? 'spantitle' : 'small opacitymedium';
+	$escapedLabel = dol_escape_htmltag($label);
+	return '<div class="tdoverflowmax200 lineheightsmall" title="'.$escapedLabel.'">'
+		.'<span class="'.$style.'">'.$escapedLabel.'</span></div>';
+}
+
 /**
  * Prepare array of tabs for PowerPlant
  *
