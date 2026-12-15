@@ -17,6 +17,7 @@
 - Prepare the preventive maintenance data foundation with native dictionaries, rights and extra fields on contracts, products/services and interventions.
 - Configure intervention report templates for maintenance: report models, sections, fields, select options, service-to-section mappings, and intervention nature to model association.
 - Fill intervention reports from the `Rapport` tab, with a generated snapshot based on the intervention nature, active services, linked power plants and the configured report template.
+- For preventive maintenance involving multiple power plants, each chapter starts on a new page and groups the plant summary, checks, readings and DC measurements. Shared information and signatures appear once at the end. Existing PDFs are unchanged until regenerated.
 - Generate dynamic intervention PDFs from the saved maintenance report snapshot with the `powerplantpvreport` Fichinter document model.
 - Track production and consumption readings from power plant cards or finalized intervention reports.
 

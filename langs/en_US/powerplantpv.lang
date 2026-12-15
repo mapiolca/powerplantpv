@@ -1948,6 +1948,7 @@ PowerPlantPVVisualStringsConform=Conforming / connected strings
 PowerPlantPVVisualProductionIndex=Production index (kWh)
 PowerPlantPVVisualAnswerSummary=%s answers completed out of %s checks.
 PowerPlantPVVisualVigilance=Points to report: %s
+PowerPlantPVVisualSharedIntervention=Overall intervention
 PowerPlantPVVisualClientPlant=Customer and plant
 PowerPlantPVVisualInServiceSince=In service since %s
 PowerPlantPVVisualPrmPdl=PRM / PDL number

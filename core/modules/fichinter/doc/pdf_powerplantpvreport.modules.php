@@ -400,6 +400,7 @@ class pdf_powerplantpvreport extends ModelePDFFicheinter
 		$this->visualHeaders = array();
 		$this->visualInverterNumbers = array();
 		$this->visualHeaderSubtitle = '';
+		$this->visualChapter = '';
 		$this->visualReportTitle = $annex ? $subject : PowerPlantPVReportPdfDataset::localizedProperty($dataset['report'] ?? null, 'report_template_label', $outputlangs);
 
 		$pdf->Open();
@@ -610,6 +611,9 @@ class pdf_powerplantpvreport extends ModelePDFFicheinter
 		$pdf->MultiCell(0, 5, $outputlangs->convToOutputCharset($ref), 0, 'R');
 		$pdf->SetY(max($logoBottom, $pdf->GetY()) + 5);
 		$pdf->SetTextColor(29, 36, 51);
+		if ($this->visualChapter !== '') {
+			$this->visualChapterHeading($pdf, $outputlangs);
+		}
 		$this->visualHeaders[(int) $pdf->getPage()] = true;
 		$pdf->SetFont('', '', $this->defaultFontSize);
 	}
@@ -1706,7 +1710,7 @@ class pdf_powerplantpvreport extends ModelePDFFicheinter
 		if (method_exists($pdf, 'setPageOrientation')) {
 			$pdf->setPageOrientation('', true, $this->heightforfooter);
 		}
-		if ($this->visualReportTitle !== '' && !isset($this->visualHeaders[(int) $pdf->getPage()])) {
+		if (($this->visualReportTitle !== '' || $this->visualChapter !== '') && !isset($this->visualHeaders[(int) $pdf->getPage()])) {
 			$this->renderHeader($pdf, $this->currentObject, array(), $this->currentOutputLangs);
 		}
 	}

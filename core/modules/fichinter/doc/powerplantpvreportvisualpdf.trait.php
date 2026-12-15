@@ -13,10 +13,24 @@ trait PowerPlantPVReportVisualPdf
 	/** @var array<string,int> Inverter numbers used when product data is hidden */
 	protected $visualInverterNumbers = array();
 
+	/** @var string Chapter repeated on multi-plant maintenance pages only. */
+	protected $visualChapter = '';
+
+	/** Print the chapter below the intervention reference, including on continuation pages. */
+	protected function visualChapterHeading(&$pdf, $langs): void
+	{
+		$pdf->SetFont('', 'B', 10);
+		$pdf->SetTextColor(23, 40, 74);
+		$pdf->SetFillColor(232, 241, 252);
+		$pdf->MultiCell(0, 7, $langs->convToOutputCharset($this->visualChapter), 0, 'L', true);
+		$pdf->Ln(3);
+		$pdf->SetFont('', '', $this->defaultFontSize);
+		$pdf->SetTextColor(29, 36, 51);
+	}
+
 	/** @param TCPDF|TCPDI $pdf @return void */
 	protected function visualNewPage(&$pdf)
 	{
-		if ($pdf->GetY() <= 34) { return; }
 		$this->completePageFooter($pdf, 1);
 		$pdf->AddPage();
 		$this->reserveFooterSpace($pdf);
@@ -27,11 +41,39 @@ trait PowerPlantPVReportVisualPdf
 	{
 		if (empty($dataset['report_found'])) { $this->renderEmptyBlock($pdf, $outputlangs->transnoentities('PowerPlantPVReportNoSnapshot')); return; }
 		$plants = array_values($dataset['powerplants']);
-		foreach ($plants as $i => $plant) {
-			if ($i > 0) { $this->visualNewPage($pdf); }
-			$this->visualCover($pdf, $plant, $dataset, $outputlangs, $i === 0);
+		$remaining = $dataset['sections_by_powerplant'];
+		if (count($plants) > 1) {
+			foreach ($plants as $i => $plant) {
+				$id = (int) $plant->id; // Frozen report plant, not the live power plant ID.
+				$this->visualChapter = $outputlangs->transnoentities('PowerPlant').' '.($i + 1).'/'.count($plants).' - '.$this->powerplantLabel($plant);
+				if ($i === 0) {
+					$this->visualChapterHeading($pdf, $outputlangs);
+				} else {
+					$this->visualNewPage($pdf);
+				}
+				$this->visualCover($pdf, $plant, $dataset, $outputlangs);
+				$this->visualSections($pdf, $remaining[$id] ?? array(), $dataset, $outputlangs);
+				unset($remaining[$id]);
+			}
+			$this->visualChapter = $outputlangs->transnoentities('PowerPlantPVVisualSharedIntervention');
+			$this->visualNewPage($pdf);
+			$this->renderSourceServices($pdf, $this->filterSourceServicesByPowerplant($dataset['source_services'], 0), $outputlangs);
+		} elseif ($plants) {
+			$this->visualCover($pdf, $plants[0], $dataset, $outputlangs, true);
 		}
-		$general = array_filter($dataset['general_sections'], function ($row) {
+
+		// Keep the original single-plant layout. Never attribute unmatched historical rows to the last plant.
+		$rows = $dataset['general_sections'];
+		foreach ($remaining as $sections) { $rows = array_merge($rows, $sections); }
+		$this->visualSections($pdf, $rows, $dataset, $outputlangs);
+		$this->visualSignatures($pdf, $object, $dataset, $outputlangs);
+		$this->visualChapter = '';
+	}
+
+	/** Render notes, checks, readings and DC groups within one chapter. */
+	protected function visualSections(&$pdf, array $rows, array $dataset, $outputlangs): void
+	{
+		$general = array_filter($rows, function ($row) {
 			return !empty($row['section']->visible_pdf) && in_array((string) $row['section']->section_code, array('GENERAL_INFORMATION', 'GENERAL_OBSERVATIONS'), true);
 		});
 		if ($general) {
@@ -46,9 +88,7 @@ trait PowerPlantPVReportVisualPdf
 			}
 		}
 		$controls = array(); $inverters = array(); $roof = array(); $production = array(); $dc = array(); $other = array();
-		$all = $dataset['general_sections'];
-		foreach ($dataset['sections_by_powerplant'] as $rows) { $all = array_merge($all, $rows); }
-		foreach ($all as $row) {
+		foreach ($rows as $row) {
 			if (empty($row['section']->visible_pdf)) { continue; }
 			$code = (string) $row['section']->section_code;
 			if ($code === 'ELECTRICAL_BOX') { $controls[] = $row; }
@@ -101,7 +141,6 @@ trait PowerPlantPVReportVisualPdf
 				$this->visualSectionExtras($pdf, $row, $dataset, $outputlangs);
 			}
 		}
-		$this->visualSignatures($pdf, $object, $dataset, $outputlangs);
 	}
 
 	/** @param TCPDF|TCPDI $pdf @param array<string,mixed> $dataset @param Translate $outputlangs @return void */
@@ -157,7 +196,7 @@ trait PowerPlantPVReportVisualPdf
 	/**
 	 * Cover of one plant: indicators, points to report and identity cards.
 	 * @param TCPDF|TCPDI $pdf @param PowerPlantPVReportPowerPlant $plant @param array<string,mixed> $dataset @param Translate $langs
-	 * @param bool $includeGeneral Also count report-level control sections (first cover only, so they are not repeated)
+	 * @param bool $includeGeneral Count report-level controls only for a single plant
 	 * @return void
 	 */
 	protected function visualCover(&$pdf, $plant, $dataset, $langs, $includeGeneral = false)
@@ -235,7 +274,10 @@ trait PowerPlantPVReportVisualPdf
 			array('label' => $langs->transnoentities('Address'), 'value' => is_object($client) ? dol_format_address($client, (int) $country, "\n", $langs) : $missing),
 		);
 		$project = $dataset['project'] ?? null; if (is_object($project)) { $left[] = array('label'=>$langs->transnoentities('Project'), 'value'=>trim((string) $project->ref.' - '.(string) $project->title)); }
-		$contract = $this->joinContractRefs($dataset['contracts']); if ($contract !== '') { $left[] = array('label'=>$langs->transnoentities('Contract'), 'value'=>$contract); }
+		$services = $this->filterSourceServicesByPowerplant($dataset['source_services'], (int) $plant->id);
+		// Global contract references are deduplicated and lose the other plants of a shared contract.
+		$contracts = count($dataset['powerplants']) > 1 ? PowerPlantPVReportPdfDataset::extractContracts($services) : $dataset['contracts'];
+		$contract = $this->joinContractRefs($contracts); if ($contract !== '') { $left[] = array('label'=>$langs->transnoentities('Contract'), 'value'=>$contract); }
 		$left[] = array('label'=>$langs->transnoentities('Intervention'), 'value'=>PowerPlantPVReportPdfDataset::localizedProperty($dataset['report'], 'intervention_nature_label', $langs));
 		$right = array();
 		if (($facts['PowerPlantPDFStatusPowerPlant'] ?? '') === $langs->transnoentities('PowerPlantInService') && !empty($facts['PowerPlantPDFCommissioningDate'])) {
@@ -278,7 +320,7 @@ trait PowerPlantPVReportVisualPdf
 				array('title' => '', 'rows' => $connectionType, 'info' => true, 'compact' => 0.15),
 			), true, true);
 		}
-		$this->renderSourceServices($pdf, $this->filterSourceServicesByPowerplant($dataset['source_services'], (int) $plant->id), $langs);
+		$this->renderSourceServices($pdf, $services, $langs);
 		if ($vigilance) {
 			$this->visualNote($pdf, $langs->transnoentities('PowerPlantPVVisualVigilance', count($vigilance)), implode("\n", $vigilance));
 		}

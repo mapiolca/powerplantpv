@@ -1942,6 +1942,7 @@ PowerPlantPVVisualStringsConform=Chaînes conformes / raccordées
 PowerPlantPVVisualProductionIndex=Index de production (kWh)
 PowerPlantPVVisualAnswerSummary=%s réponses renseignées sur %s contrôles.
 PowerPlantPVVisualVigilance=Points à signaler : %s
+PowerPlantPVVisualSharedIntervention=Ensemble de l’intervention
 PowerPlantPVVisualClientPlant=Client et centrale
 PowerPlantPVVisualInServiceSince=En service depuis le %s
 PowerPlantPVVisualPrmPdl=N° PRM / PDL

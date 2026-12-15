@@ -65,9 +65,10 @@ function visualPdfCheck($condition, $message)
 class VisualPdfFixture extends pdf_powerplantpvreport
 {
 	public $snapshot = array();
+	public $snapshotByPlant = array();
 	public $indexResult = true;
 	public $indexedFile = '';
-	protected function resolvePowerplantTechnicalSummarySnapshot($powerplant, $outputlangs) { return $this->snapshot; }
+	protected function resolvePowerplantTechnicalSummarySnapshot($powerplant, $outputlangs) { return $this->snapshotByPlant[$powerplant->id] ?? $this->snapshot; }
 	protected function visualIllustration(&$pdf, $snapshot, $langs) {}
 	protected function _pagefoot(&$pdf, $object, $outputlangs, $hidefreetext = 0)
 	{
@@ -243,7 +244,7 @@ $snapshot = array('sections' => array(
 ));
 $object = (object) array('ref' => 'FI2611-0123', 'entity' => 1, 'datei' => dol_mktime(12, 0, 0, 11, 17, 2026));
 
-$runs = array('default' => array(), 'client' => array('HIDE_EQUIPMENT', 'SHORT_CONNECTION', 'TECHNICAL_SERVICE_SIGNATURE'), 'mixed' => array('SHORT_CONNECTION'));
+$runs = array('default' => array(), 'multi' => array(), 'client' => array('HIDE_EQUIPMENT', 'SHORT_CONNECTION', 'TECHNICAL_SERVICE_SIGNATURE'), 'mixed' => array('SHORT_CONNECTION'));
 $contents = array();
 $storedSignature = false;
 foreach ($runs as $name => $options) {
@@ -287,13 +288,30 @@ foreach ($runs as $name => $options) {
 	$model = VisualPdfFixture::create($mysoc);
 	$model->snapshot = $snapshot;
 	$file = ($outputDir !== '' ? rtrim($outputDir, '/\\') : $dataRoot).'/visual-'.$name.'.pdf';
-	$pages = $model->build($object, $dataset, $file);
+	$input = $dataset;
+	if ($name === 'multi') {
+		$second = (object) array('id' => 19, 'fk_powerplant' => 7, 'powerplant_ref' => 'PP2611-0099', 'powerplant_label' => 'Parc Sud');
+		$input['powerplants'][] = $second;
+		foreach (array(array(7, 1, 'CT-NORD'), array(19, 2, 'CT-SUD'), array(7, 3, 'CT-PARC'), array(19, 3, 'CT-PARC')) as [$id, $contract, $ref]) {
+			$input['source_services'][] = (object) array('fk_report_powerplant' => $id, 'fk_contract' => $contract,
+				'contract_ref' => $ref, 'maintenance_service_label' => 'Entretien '.$ref);
+		}
+		$input['contracts'] = PowerPlantPVReportPdfDataset::extractContracts($input['source_services']);
+		$model->snapshotByPlant[19] = array('sections' => array(array('code' => 'site', 'rows' => array(
+			array('label_key' => 'PowerPlantPDFReference', 'value' => $second->powerplant_ref),
+		))));
+		$box = visualSection('ELECTRICAL_BOX', 'Coffrets Sud', array(visualField('BOX_TEST', 'Contrôle Sud', 'boolean', '1')));
+		$box['section']->fk_report_powerplant = 19;
+		// Reverse the section order and overlap a live ID with a different snapshot ID.
+		$input['sections_by_powerplant'] = array(19 => array($box), 7 => $sections);
+	}
+	$pages = $model->build($object, $input, $file);
 	if ($name === 'mixed' && $storedSignature) {
 		visualPdfCheck(strpos(file_get_contents($file), '/Width 600 /Height 200') !== false
 			|| (strpos(file_get_contents($file), '/Width 600') !== false && strpos(file_get_contents($file), '/Height 200') !== false), 'Technician drawing is embedded');
 	}
 	$annexFile = substr($file, 0, -4).'-annexe.pdf';
-	$annexPages = $model->build($object, $dataset, $annexFile, true);
+	$annexPages = $model->build($object, $input, $annexFile, true);
 	visualPdfCheck(is_file($file) && $pages >= 3 && is_file($annexFile) && $annexPages >= 1, 'Both '.$name.' PDFs are rendered');
 	// Uncompressed core-font text: decode literal strings of the content streams.
 	foreach (array($name => $file, $name.'-annexe' => $annexFile) as $key => $document) {
@@ -335,6 +353,21 @@ visualPdfCheck(strpos($default, $langs->transnoentities('PowerPlantPVVisualConcl
 visualPdfCheck(strpos($default, $langs->transnoentities('PowerPlantPVVisualInsulationReadings')) !== false && strpos($default, $langs->transnoentities('PowerPlantPVReportChartMissing')) === false, 'Zero insulation is shown as a measurement, without the missing-data note');
 // Card titles may wrap: compare the flattened text.
 $flat = static function ($text) { return preg_replace('/\s+/u', ' ', $text); };
+$multi = $flat($contents['multi']);
+$south = strpos($multi, 'PP2611-0099');
+visualPdfCheck(substr_count($multi, '1/2 - PP2611-0018') > 1 && str_contains($multi, '2/2 - PP2611-0099')
+	&& !str_contains($contents['multi-annexe'], '1/2 - PP2611-0018'), 'Continuation pages identify the plant without leaking the chapter into the annex');
+visualPdfCheck($south !== false && strrpos($multi, $dcTitle) !== false && strrpos($multi, $dcTitle) < $south
+	&& strrpos($multi, '6T22B9036710') < $south, 'The first plant ends with its DC details before the second plant starts');
+visualPdfCheck(str_contains(substr($multi, 0, $south), 'CT-NORD, CT-PARC') && !str_contains(substr($multi, 0, $south), 'CT-SUD')
+	&& str_contains(substr($multi, $south), 'CT-SUD, CT-PARC') && !str_contains(substr($multi, $south), 'CT-NORD'),
+	'Each plant lists its own contract and the shared contract');
+visualPdfCheck(strpos($multi, 'Coffrets Sud') > $south && strpos($multi, 'Coffrets sans équipement') > strpos($multi, 'Coffrets Sud')
+	&& substr_count($multi, 'Procédures de mise en sécurité affichées') === 1, 'Plant-specific controls precede shared controls printed once');
+visualPdfCheck(str_contains($multi, $langs->transnoentities('PowerPlantPVVisualAnswerSummary', 20, 21))
+	&& str_contains($multi, $langs->transnoentities('PowerPlantPVVisualAnswerSummary', 1, 1)), 'Shared answers are excluded from both plant summaries');
+visualPdfCheck(substr_count($multi, $langs->transnoentities('PowerPlantPVReportSignatures')) === 1
+	&& strpos($multi, 'Technicien Test') > strpos($multi, 'Coffrets sans équipement'), 'One final signature block covers the intervention');
 $mixed = $flat($contents['mixed']);
 if ($storedSignature) {
 	visualPdfCheck(strpos($mixed, 'Intervenant Signataire') !== false && strpos($mixed, '18/11/2026') !== false, 'The PDF displays the technician signer and date');
