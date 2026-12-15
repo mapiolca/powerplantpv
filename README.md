@@ -217,11 +217,12 @@ Attestations use native Dolibarr rights, menus, document generation, file storag
 Signed attestations remain locked for standard write/delete users. Grant the specific `powerplantpv / attestation / manage_signed` right, together with read access, to allow modification, deletion and PDF regeneration of signed attestations.
 
 Attestation equipment data converts inverter active power from W to kW (maximum, or nominal when maximum is absent)
-and apparent power from VA to kVA. Dynamic/static curtailment and maximum-frequency PDFs sum the apparent powers;
-if any inverter lacks that characteristic, the total is shown as not provided rather than substituting active power
-or displaying a partial total. Zero remains a valid value. Plant installed power is already stored in kWc after
-conversion from the PV modules' Wc, and export limits and legacy active-power values are already in kW: these values
-are not divided again. Product characteristics and stored attestation values are not rewritten by this correction.
+and apparent power from VA to kVA. Dynamic and static curtailment PDFs display the modules' peak power (kWc),
+the sum of inverter maximum active powers (kW) and the declared installed power (kW). The declared value is the
+smaller of the first two totals, rounded up to a whole kilowatt. The maximum-frequency PDF sums apparent powers (kVA).
+Incomplete inverter totals and declared powers that require a missing input are shown as not provided. Zero remains
+a valid value. The plant's peak power is already stored in kWc after conversion from the PV modules' Wc. Export
+limits and legacy active-power values are already in kW.
 Existing PDF files retain their contents until explicitly regenerated with the appropriate rights, including the
 specific permission for signed attestations.
 

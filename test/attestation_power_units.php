@@ -283,6 +283,31 @@ foreach (array('bridage_dynamique', 'bridage_statique', 'reglage_max_freq') as $
 	checkValue(price(36).' kW', $format->invoke($pdfModel, 36, 'kW'), $model.' manual export limit is already in kW');
 }
 
+foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
+	$reflection = new ReflectionClass('pdf_attestation_'.$model);
+	$pdfModel = $reflection->newInstanceWithoutConstructor();
+	$powerRows = $reflection->getMethod('getCurtailmentPowerRows');
+	$powerRows->setAccessible(true);
+	$noActivePower = equipmentFixture(null, null, '33000');
+	foreach (array(
+		'modules limit production' => array('221.84', $incidentLines, 230.0, '222 kW'),
+		'inverters limit production' => array(35.0, array($first, $second, $rogowski), 30.500125, '31 kW'),
+		'exact integer' => array(231.0, $incidentLines, 230.0, '230 kW'),
+		'zero' => array(9.0, array($zero), 0.0, '0 kW'),
+		'missing plant power' => array(null, $incidentLines, 230.0, 'AttestationDynamicNotProvided'),
+		'missing active power' => array(9.0, array($first, $noActivePower), null, 'AttestationDynamicNotProvided'),
+		'no inverters' => array(9.0, array($module), null, 'AttestationDynamicNotProvided'),
+	) as $label => $case) {
+		$casePlant = (object) array('installed_power' => $case[0]);
+		$attestation = (object) array('lines' => $case[1]);
+		checkValue(array(
+			array('AttestationCurtailmentPeakPower', $case[0] === null ? 'AttestationDynamicNotProvided' : price($case[0]).' kWc'),
+			array('AttestationCurtailmentMaxInverterPower', $case[2] === null ? 'AttestationDynamicNotProvided' : price($case[2]).' kW'),
+			array('AttestationCurtailmentDeclaredPower', $case[3]),
+		), $powerRows->invoke($pdfModel, $casePlant, $attestation, $langs), $model.' '.$label);
+	}
+}
+
 foreach ($failures as $failure) {
 	fwrite(STDERR, 'FAIL '.$failure."\n");
 }

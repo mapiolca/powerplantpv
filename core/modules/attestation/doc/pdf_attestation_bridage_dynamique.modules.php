@@ -30,7 +30,6 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 		$powerplant = $this->fetchPowerPlant($object);
 		$producerName = $this->fetchProducerName($object);
 		$maxExportPower = $this->formatPower($object->max_export_power_kw, 'kW');
-		$inverterPower = $this->formatPower($this->getInverterPower($object), 'kVA');
 		$attestationDate = !empty($object->date_attestation) ? dol_print_date($object->date_attestation, 'day', 'tzuser', $outputlangs) : '';
 
 		$pdf->SetFont('', '', $defaultFontSize);
@@ -48,8 +47,7 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 			array('AttestationDynamicSiteAddress', $this->valueOrNotProvided($derivedData['site_full_address'], $outputlangs)),
 			array('AttestationDynamicPrmPdlReference', $this->valueOrNotProvided($this->getPowerPlantValue($powerplant, 'prm_pdl_number'), $outputlangs)),
 			array('AttestationDynamicConnectionRequestReference', $this->valueOrNotProvided($this->getPowerPlantValue($powerplant, 'connection_request_number'), $outputlangs)),
-			array('AttestationDynamicInstalledPower', $this->valueOrNotProvided($this->formatPower($this->getPowerPlantValue($powerplant, 'installed_power'), 'kWc'), $outputlangs)),
-			array('AttestationDynamicInverterPower', $this->valueOrNotProvided($inverterPower, $outputlangs)),
+			...$this->getCurtailmentPowerRows($powerplant, $object, $outputlangs),
 			array('AttestationDynamicAuthorizedMaxInjectionPower', $this->valueOrNotProvided($maxExportPower, $outputlangs)),
 		));
 
@@ -421,13 +419,39 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 	}
 
 	/**
-	 * Sum inverter apparent power in kVA from equipment lines.
-	 * An incomplete total is unavailable; active power in kW cannot substitute for kVA.
+	 * Build the power rows shared by the static and dynamic curtailment attestations.
 	 *
-	 * @param	PowerPlantPVAttestation	$object	Attestation
-	 * @return	float|string						Total or empty string
+	 * @param PowerPlant|null $powerplant Power plant
+	 * @param PowerPlantPVAttestation $object Attestation
+	 * @param Translate $outputlangs Output language
+	 * @return list<array{string, string}>
 	 */
-	protected function getInverterPower($object)
+	protected function getCurtailmentPowerRows($powerplant, $object, $outputlangs)
+	{
+		$peakPower = $this->getPowerPlantValue($powerplant, 'installed_power');
+		$inverterPower = $this->getInverterPower($object, 'max_power_kw');
+		$declaredPower = '';
+		if (is_numeric($peakPower) && $inverterPower !== '') {
+			// Discard binary rounding noise at the precision of the equipment powers (8 decimals in W).
+			$declaredKw = ceil(round(min((float) $peakPower, $inverterPower), 11));
+			$declaredPower = price($declaredKw, 0, $outputlangs, 0, 0, 0).' kW';
+		}
+
+		return array(
+			array('AttestationCurtailmentPeakPower', $this->valueOrNotProvided($this->formatPower($peakPower, 'kWc'), $outputlangs)),
+			array('AttestationCurtailmentMaxInverterPower', $this->valueOrNotProvided($this->formatPower($inverterPower, 'kW'), $outputlangs)),
+			array('AttestationCurtailmentDeclaredPower', $this->valueOrNotProvided($declaredPower, $outputlangs)),
+		);
+	}
+
+	/**
+	 * Sum the requested inverter power from equipment lines. An incomplete total is unavailable.
+	 *
+	 * @param PowerPlantPVAttestation $object Attestation
+	 * @param 'apparent_power_kva'|'max_power_kw' $powerKey Equipment power characteristic to sum
+	 * @return float|'' Total in kVA or kW, or empty string
+	 */
+	protected function getInverterPower($object, $powerKey = 'apparent_power_kva')
 	{
 		$total = 0;
 		$found = 0;
@@ -443,10 +467,10 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 			if ((string) $equipment['equipment_type'] !== 'INVERTER') {
 				continue;
 			}
-			if ($equipment['apparent_power_kva'] === null || $equipment['apparent_power_kva'] === '') {
+			if (!is_numeric($equipment[$powerKey])) {
 				return '';
 			}
-			$total += (float) $equipment['apparent_power_kva'];
+			$total += (float) $equipment[$powerKey];
 			$found = 1;
 		}
 

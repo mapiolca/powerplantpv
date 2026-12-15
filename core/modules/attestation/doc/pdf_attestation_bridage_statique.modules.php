@@ -30,7 +30,6 @@ class pdf_attestation_bridage_statique extends pdf_attestation_bridage_dynamique
 		$powerplant = $this->fetchPowerPlant($object);
 		$producerName = $this->fetchProducerName($object);
 		$maxExportPower = $this->formatPower($object->max_export_power_kw, 'kW');
-		$inverterPower = $this->formatPower($this->getInverterPower($object), 'kVA');
 		$attestationDate = !empty($object->date_attestation) ? dol_print_date($object->date_attestation, 'day', 'tzuser', $outputlangs) : '';
 
 		$pdf->SetFont('', '', $defaultFontSize);
@@ -48,8 +47,7 @@ class pdf_attestation_bridage_statique extends pdf_attestation_bridage_dynamique
 			array('AttestationDynamicSiteAddress', $this->valueOrNotProvided($derivedData['site_full_address'], $outputlangs)),
 			array('AttestationDynamicPrmPdlReference', $this->valueOrNotProvided($this->getPowerPlantValue($powerplant, 'prm_pdl_number'), $outputlangs)),
 			array('AttestationDynamicConnectionRequestReference', $this->valueOrNotProvided($this->getPowerPlantValue($powerplant, 'connection_request_number'), $outputlangs)),
-			array('AttestationDynamicInstalledPower', $this->valueOrNotProvided($this->formatPower($this->getPowerPlantValue($powerplant, 'installed_power'), 'kWc'), $outputlangs)),
-			array('AttestationDynamicInverterPower', $this->valueOrNotProvided($inverterPower, $outputlangs)),
+			...$this->getCurtailmentPowerRows($powerplant, $object, $outputlangs),
 			array('AttestationDynamicAuthorizedMaxInjectionPower', $this->valueOrNotProvided($maxExportPower, $outputlangs)),
 		));
 

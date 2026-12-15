@@ -2484,7 +2484,7 @@ function powerplantpvReportRenderDcMeasureCard($measure, $editable, $form)
 		print '<label>'.$langs->trans('PowerPlantPVMPPT').'<input type="text" class="flat powerplantpv-report-control" name="'.$name.'[mppt_number]" value="'.dol_escape_htmltag((string) $measure->mppt_number).'"></label>';
 		print '<label>'.$langs->trans('PowerPlantPVPVInput').'<input type="text" class="flat powerplantpv-report-control" name="'.$name.'[pv_input_number]" value="'.dol_escape_htmltag((string) $measure->pv_input_number).'"></label>';
 		print '<span class="powerplantpv-dc-switch">'.$langs->trans('PowerPlantPVPVInputConnected');
-		powerplantpvReportRenderBinarySwitch($form, $name.'[is_connected]', (string) (int) $measure->is_connected, '1', '0', $langs->transnoentities('PowerPlantPVPVInputConnected'));
+		powerplantpvReportRenderBinarySwitch($name.'[is_connected]', (string) (int) $measure->is_connected, '1', '0', $langs->transnoentities('PowerPlantPVPVInputConnected'));
 		print '</span>';
 	} else {
 		print '<input type="hidden" name="'.$name.'[inverter_label]" value="'.dol_escape_htmltag((string) $measure->inverter_label).'">';
@@ -2495,13 +2495,13 @@ function powerplantpvReportRenderDcMeasureCard($measure, $editable, $form)
 	print '<label>'.$langs->trans('PowerPlantPVStringRef').'<input type="text" class="flat powerplantpv-report-control" name="'.$name.'[string_ref]" value="'.dol_escape_htmltag((string) $measure->string_ref).'"></label>';
 	print '<label>'.$langs->trans('PowerPlantPVOpenCircuitVoltage').'<span class="powerplantpv-control-with-unit"><input type="text" class="flat powerplantpv-report-control right" name="'.$name.'[open_circuit_voltage]" value="'.dol_escape_htmltag(powerplantpvReportDcInputNumberValue($measure->open_circuit_voltage)).'"><span class="opacitymedium">V</span></span></label>';
 	print '<span class="powerplantpv-dc-switch">'.$langs->trans('PowerPlantPVPolarityChecked');
-	powerplantpvReportRenderBinarySwitch($form, $name.'[polarity_checked]', (string) (int) $measure->polarity_checked, '1', '0', $langs->transnoentities('PowerPlantPVPolarityChecked'), true);
+	powerplantpvReportRenderBinarySwitch($name.'[polarity_checked]', (string) (int) $measure->polarity_checked, '1', '0', $langs->transnoentities('PowerPlantPVPolarityChecked'), true);
 	print '</span>';
 	$insulationLabel = $langs->transnoentities('PowerPlantPVInsulationStatus');
 	if (getDolGlobalInt('POWERPLANTPV_REPORT_COMPACT_CONFORMITY')) {
-		print '<div>'.dol_escape_htmltag($insulationLabel);
+		print '<span class="powerplantpv-dc-switch">'.dol_escape_htmltag($insulationLabel);
 		powerplantpvReportRenderConformityRadios($name.'[insulation_status]', (string) $measure->insulation_status, $insulationLabel, $insulationOptions);
-		print '</div>';
+		print '</span>';
 	} else {
 		print '<label>'.dol_escape_htmltag($insulationLabel).$form->selectarray($name.'[insulation_status]', $insulationOptions, (string) $measure->insulation_status, 1, 0, 0, '', 0, 0, 0, '', 'powerplantpv-report-control').'</label>';
 	}
@@ -2522,26 +2522,21 @@ function powerplantpvReportRenderConformityRadios(string $name, string $value, s
 	print '</div>';
 }
 
-/** Use Dolibarr's switch pictograms while keeping the existing form submission and fallback select. */
-function powerplantpvReportRenderBinarySwitch(Form $form, string $name, string $value, string $on, string $off, string $label, bool $allowEmpty = false): void
+/**
+ * Render a binary choice as a native on/off switch (a checkbox, displayed as a
+ * switch by Dolibarr themes). A hidden input keeps the "off" value submitted
+ * when the switch is unchecked; for tri-state fields still unanswered, the
+ * hidden value stays "-1" so the field is not marked as answered.
+ */
+function powerplantpvReportRenderBinarySwitch(string $name, string $value, string $on, string $off, string $label, bool $allowEmpty = false): void
 {
-	global $langs;
-
-	$unanswered = $langs->transnoentities('PowerPlantPVDataNotFilled');
-	$choices = array($off => $langs->transnoentities('No'), $on => $langs->transnoentities('Yes'));
-	if ($allowEmpty) {
-		$choices = array('-1' => $unanswered) + $choices;
-		if ($value !== $on && $value !== $off) {
-			$value = '-1';
-		}
-	}
 	$escapedLabel = dol_escape_htmltag($label);
+	$escapedName = dol_escape_htmltag($name);
+	$uncheckedValue = ($allowEmpty && $value !== $on && $value !== $off) ? '-1' : $off;
 	print '<span data-report-binary data-on="'.dol_escape_htmltag($on).'" data-off="'.dol_escape_htmltag($off).'">';
-	print $form->selectarray($name, $choices, $value, 0, 0, 0, 'aria-label="'.$escapedLabel.'"', 0, 0, 0, '', 'powerplantpv-report-control', 0);
-	print '<button type="button" class="button" role="switch" aria-label="'.$escapedLabel.'" aria-checked="'.($value === $on ? 'true' : 'false').'" hidden>';
-	print '<span data-switch-on aria-hidden="true">'.img_picto('', 'switch_on').'</span>';
-	print '<span data-switch-off aria-hidden="true">'.img_picto('', 'switch_off').'</span> ';
-	print '<span data-switch-label></span></button></span>';
+	print '<input type="hidden" name="'.$escapedName.'" value="'.dol_escape_htmltag($uncheckedValue).'">';
+	print '<input type="checkbox" class="powerplantpv-report-switch" name="'.$escapedName.'" value="'.dol_escape_htmltag($on).'" data-off="'.dol_escape_htmltag($uncheckedValue).'" aria-label="'.$escapedLabel.'"'.($value === $on ? ' checked' : '').'>';
+	print '</span>';
 }
 
 /**
@@ -2649,7 +2644,7 @@ function powerplantpvReportRenderField($field, $editable, $form, ?string $condit
 		$controlClass = 'powerplantpv-report-control powerplantpv-report-choice';
 		$binaryCodes = PowerPlantPVReportPresentation::binaryChoiceCodes($type, $options);
 		if ($binaryCodes !== null) {
-			powerplantpvReportRenderBinarySwitch($form, $selectName, (string) $value, $binaryCodes[0], $binaryCodes[1], $label, in_array($type, array('boolean', 'select'), true));
+			powerplantpvReportRenderBinarySwitch($selectName, (string) $value, $binaryCodes[0], $binaryCodes[1], $label, in_array($type, array('boolean', 'select'), true));
 		} elseif (getDolGlobalInt('POWERPLANTPV_REPORT_COMPACT_CONFORMITY') && $type !== 'multiselect'
 			&& count($options) === 3 && isset($options['valid'], $options['observation'], $options['not_applicable'])) {
 			powerplantpvReportRenderConformityRadios($selectName, (string) $value, $label, $options);

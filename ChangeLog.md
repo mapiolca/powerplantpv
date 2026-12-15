@@ -1,5 +1,9 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.12.1 — À publier
+
+- Les attestations de bridage dynamique et statique distinguent la puissance crête des modules (kWc), la puissance active maximale cumulée des onduleurs (kW) et la puissance installée déclarée (kW). La valeur déclarée correspond au plus petit des deux totaux, arrondi à l’entier supérieur.
+
 ## 1.12.0 — 2026-12-08
 
 - Compléter une centrale depuis un rapport de maintenance, un autocontrôle C&I ou un rapport résidentiel FR37. Le brouillon conserve le PRM/PDL, le raccordement et les compléments de composition. La finalisation fige ces données dans le rapport.
