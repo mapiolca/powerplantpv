@@ -249,9 +249,20 @@ $dcMeasure = (object) array(
 );
 $dcKey = md5($dcMeasure->stable_key);
 $polarityField = 'dc_measures['.$dcKey.'][polarity_checked]';
-$renderDcCard = static function () use ($dcMeasure): string {
+$dcForm = new class {
+	public function selectarray($name, $options, $selected, $showEmpty): string
+	{
+		checkMaintenance($showEmpty === 0, 'Polarity must not add a duplicate empty choice');
+		$html = '<select name="'.dol_escape_htmltag($name).'">';
+		foreach ($options as $value => $label) {
+			$html .= '<option value="'.$value.'"'.($selected === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+		}
+		return $html.'</select>';
+	}
+};
+$renderDcCard = static function () use ($dcMeasure, $dcForm): string {
 	ob_start();
-	powerplantpvReportRenderDcMeasureCard($dcMeasure, true, null);
+	powerplantpvReportRenderDcMeasureCard($dcMeasure, true, $dcForm);
 	return ob_get_clean();
 };
 $polarityOptions = static function (string $html) use ($polarityField): array {
