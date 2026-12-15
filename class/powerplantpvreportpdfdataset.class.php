@@ -174,7 +174,7 @@ class PowerPlantPVReportPdfDataset
 			'report_found' => true,
 			'tree' => $tree,
 			'source_services' => $sourceServices,
-			'contracts' => $this->extractContracts($sourceServices),
+			'contracts' => self::extractContracts($sourceServices),
 			'powerplants' => $powerplants,
 			'powerplants_by_id' => $powerplantsById,
 			'equipment' => $equipment,
@@ -518,7 +518,7 @@ class PowerPlantPVReportPdfDataset
 	 * @param	array<int,PowerPlantPVReportSourceService>	$sourceServices	Source services
 	 * @return	array<int,array<string,mixed>>								Contracts
 	 */
-	private function extractContracts($sourceServices)
+	public static function extractContracts($sourceServices)
 	{
 		$contracts = array();
 		$seen = array();

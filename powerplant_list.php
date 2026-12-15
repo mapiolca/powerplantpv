@@ -199,6 +199,11 @@ foreach ($object->fields as $key => $val) {
 	}
 }
 
+// Set the default before Dolibarr applies the user's saved column selection.
+if (isset($arrayfields['t.label']) && PowerPlantPVCompatibility::isDolibarrVersionAtLeast(PowerPlantPVCompatibility::PLANT_SUBTITLE_VERSION)) {
+	$arrayfields['t.label']['checked'] = '0';
+}
+
 // Extra fields
 include DOL_DOCUMENT_ROOT.'/core/tpl/extrafields_list_array_fields.tpl.php';
 
@@ -985,6 +990,9 @@ while ($i < $imaxinloop) {
 						print '<div class="small lineheightsmall twolinesmax-normallineheight">';
 					}
 					print powerplantRenderPowerPlantOutputField($object, $val, $key, $fieldvalue);
+					if ($key === 'ref') {
+						print powerplantListSubtitle((string) $object->label, !empty($arrayfields['t.label']['checked']));
+					}
 					if ($val['type'] == 'html') {
 						print '</div>';
 					}

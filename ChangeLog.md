@@ -3,6 +3,9 @@
 ## 1.12.1 — À publier
 
 - Les attestations de bridage dynamique et statique distinguent la puissance crête des modules (kWc), la puissance active maximale cumulée des onduleurs (kW) et la puissance installée déclarée (kW). La valeur déclarée correspond au plus petit des deux totaux, arrondi à l’entier supérieur.
+- Dès Dolibarr 24, le libellé de la centrale apparaît sous sa référence dans les maintenances et dans la liste des centrales lorsque la colonne « Libellé » est masquée. Cette colonne reste disponible pour filtrer et trier. Elle est masquée par défaut, sans modifier les préférences enregistrées.
+- Dans les listes, Dolibarr 20 à 23 conserve son affichage actuel.
+- Le PDF de maintenance préventive regroupe la synthèse, les contrôles, les relevés et les mesures DC par centrale sur toutes les versions prises en charge. Chaque page rappelle la centrale concernée. Les données communes et les signatures terminent le rapport. Aucune migration nécessaire.
 
 ## 1.12.0 — 2026-12-08
 
