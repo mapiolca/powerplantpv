@@ -431,10 +431,25 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 		$peakPower = $this->getPowerPlantValue($powerplant, 'installed_power');
 		$inverterPower = $this->getInverterPower($object, 'max_power_kw');
 		$declaredPower = '';
-		if (is_numeric($peakPower) && $inverterPower !== '') {
-			// Discard binary rounding noise at the precision of the equipment powers (8 decimals in W).
-			$declaredKw = ceil(round(min((float) $peakPower, $inverterPower), 11));
-			$declaredPower = price($declaredKw, 0, $outputlangs, 0, 0, 0).' kW';
+		$dossierPower = $object->declared_installed_power ?? null;
+		$dossierUnit = $object->declared_installed_power_unit ?? null;
+		if (($dossierPower !== null && $dossierPower !== '') || ($dossierUnit !== null && $dossierUnit !== '')) {
+			// Copy the actual dossier value without converting units or rounding it again.
+			if (is_numeric($dossierPower) && (float) $dossierPower > 0 && in_array($dossierUnit, array('kVA', 'kW'), true)) {
+				$declaredPower = $this->formatPower($dossierPower, $dossierUnit);
+			}
+		} else {
+			// Enedis-FOR-RAC_22E: distinguish contractual injection power from the editable export limit.
+			$connectionPower = $this->getPowerPlantValue($powerplant, 'connection_contract_power');
+			if (is_numeric($connectionPower) && (float) $connectionPower > 0 && (float) $connectionPower <= 36
+				&& is_numeric($peakPower) && (float) $peakPower > 0) {
+				$nominalPower = $this->getInverterPower($object, 'nominal_power_kw');
+				if ($nominalPower !== '' && $nominalPower > 0) {
+					$declaredPower = $this->formatPower(min((float) $peakPower, $nominalPower), 'kVA');
+				}
+			}
+			// Above 36 kVA Enedis-MOP-RES_089E requires module allocation by inverter, which
+			// the material list does not record. Missing or unknown dossier data stays blank.
 		}
 
 		return array(
@@ -448,7 +463,7 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 	 * Sum the requested inverter power from equipment lines. An incomplete total is unavailable.
 	 *
 	 * @param PowerPlantPVAttestation $object Attestation
-	 * @param 'apparent_power_kva'|'max_power_kw' $powerKey Equipment power characteristic to sum
+	 * @param 'apparent_power_kva'|'max_power_kw'|'nominal_power_kw' $powerKey Equipment power characteristic to sum
 	 * @return float|'' Total in kVA or kW, or empty string
 	 */
 	protected function getInverterPower($object, $powerKey = 'apparent_power_kva')
@@ -467,7 +482,7 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 			if ((string) $equipment['equipment_type'] !== 'INVERTER') {
 				continue;
 			}
-			if (!is_numeric($equipment[$powerKey])) {
+			if (!is_numeric($equipment[$powerKey]) || ($powerKey === 'nominal_power_kw' && (float) $equipment[$powerKey] <= 0)) {
 				return '';
 			}
 			$total += (float) $equipment[$powerKey];

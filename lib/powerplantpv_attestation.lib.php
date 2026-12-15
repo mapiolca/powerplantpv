@@ -1287,6 +1287,7 @@ function powerplantpvAttestationResolveEquipmentLine($line, $outputlangs = null)
 		'brand' => !empty($line->brand) ? (string) $line->brand : '',
 		'manufacturer' => !empty($line->manufacturer) ? (string) $line->manufacturer : '',
 		'max_power_kw' => $legacyMaxPower,
+		'nominal_power_kw' => null,
 		'apparent_power_kva' => (isset($line->apparent_power_kva) && $line->apparent_power_kva !== '') ? $line->apparent_power_kva : null,
 		'equipment_type' => !empty($line->equipment_type) ? (string) $line->equipment_type : '',
 	);
@@ -1378,6 +1379,7 @@ function powerplantpvAttestationResolveEquipmentLine($line, $outputlangs = null)
 		'brand' => !empty($obj->product_photovoltaic_brand) ? (string) $obj->product_photovoltaic_brand : $fallback['brand'],
 		'manufacturer' => !empty($obj->product_photovoltaic_manufacturer) ? (string) $obj->product_photovoltaic_manufacturer : $fallback['manufacturer'],
 		'max_power_kw' => $maxPowerKw,
+		'nominal_power_kw' => is_numeric($obj->ac_nominal_power ?? null) ? (float) $obj->ac_nominal_power / 1000 : null,
 		'apparent_power_kva' => $apparentPowerKva,
 		'equipment_type' => '',
 	);

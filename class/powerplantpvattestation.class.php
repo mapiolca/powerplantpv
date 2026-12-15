@@ -70,6 +70,8 @@ class PowerPlantPVAttestation extends CommonObject
 		'check_injection_limit' => array('type' => 'smallint', 'label' => 'AttestationCommissioningCheckInjectionLimit', 'enabled' => 1, 'position' => 305, 'notnull' => 0, 'visible' => 3),
 		'check_supervision' => array('type' => 'smallint', 'label' => 'AttestationCommissioningCheckSupervision', 'enabled' => 1, 'position' => 306, 'notnull' => 0, 'visible' => 3),
 		'max_export_power_kw' => array('type' => 'double(24,8)', 'label' => 'AttestationMaxExportPowerKw', 'enabled' => 1, 'position' => 270, 'notnull' => 0, 'visible' => 3, 'css' => 'right', 'cssview' => 'right', 'csslist' => 'right'),
+		'declared_installed_power' => array('type' => 'double(24,8)', 'label' => 'AttestationCurtailmentDeclaredPower', 'enabled' => 1, 'position' => 271, 'notnull' => 0, 'visible' => 0),
+		'declared_installed_power_unit' => array('type' => 'varchar(3)', 'label' => 'Unit', 'enabled' => 1, 'position' => 272, 'notnull' => 0, 'visible' => 0),
 		'max_frequency_hz' => array('type' => 'double(24,8)', 'label' => 'AttestationMaxFrequencyHz', 'enabled' => 1, 'position' => 280, 'notnull' => 0, 'visible' => 3, 'css' => 'right', 'cssview' => 'right', 'csslist' => 'right'),
 		'landscape_integration_prime' => array('type' => 'boolean', 'label' => 'AttestationLandscapeIntegrationPrime', 'enabled' => 1, 'position' => 290, 'notnull' => 0, 'visible' => 3),
 		'fk_user_sign' => array('type' => 'integer:User:user/class/user.class.php', 'label' => 'AttestationSigner', 'picto' => 'user', 'enabled' => 1, 'position' => 300, 'notnull' => -1, 'visible' => 1, 'index' => 1),
@@ -116,6 +118,8 @@ class PowerPlantPVAttestation extends CommonObject
 	public $check_injection_limit;
 	public $check_supervision;
 	public $max_export_power_kw;
+	public $declared_installed_power;
+	public $declared_installed_power_unit;
 	public $max_frequency_hz;
 	public $landscape_integration_prime;
 	public $fk_user_sign;

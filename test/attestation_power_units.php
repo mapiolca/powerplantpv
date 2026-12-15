@@ -289,21 +289,35 @@ foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
 	$powerRows = $reflection->getMethod('getCurtailmentPowerRows');
 	$powerRows->setAccessible(true);
 	$noActivePower = equipmentFixture(null, null, '33000');
+	$noNominalPower = equipmentFixture('30000', null, '33000');
+	$zeroNominalPower = equipmentFixture('0', '0', '0');
+	$unevenInverters = array(equipmentFixture('40000', '40000', '40000'), equipmentFixture('50000', '50000', '50000'));
+	$notProvided = 'AttestationDynamicNotProvided';
 	foreach (array(
-		'modules limit production' => array('221.84', $incidentLines, 230.0, '222 kW'),
-		'inverters limit production' => array(35.0, array($first, $second, $rogowski), 30.500125, '31 kW'),
-		'exact integer' => array(231.0, $incidentLines, 230.0, '230 kW'),
-		'zero' => array(9.0, array($zero), 0.0, '0 kW'),
-		'missing plant power' => array(null, $incidentLines, 230.0, 'AttestationDynamicNotProvided'),
-		'missing active power' => array(9.0, array($first, $noActivePower), null, 'AttestationDynamicNotProvided'),
-		'no inverters' => array(9.0, array($module), null, 'AttestationDynamicNotProvided'),
+		'panel-limited at exactly 36 kVA' => array(36.75, 36, $incidentLines, 230.0, null, null, price(36.75).' kVA'),
+		'nominal limits production below 36 kVA' => array(35.0, 30, array($first, $second, $rogowski), 30.500125, null, null, price(25.45).' kVA'),
+		'just over 36 kVA must use dossier' => array(35.0, 36.01, array($first, $second), 30.500125, null, null, $notProvided),
+		'large BT dossier overrides live totals' => array(90.0, 45, $unevenInverters, 90.0, 50, 'kVA', price(50).' kVA'),
+		'HTA dossier unit preserved' => array(221.84, 150, $incidentLines, 230.0, 199, 'kW', price(199).' kW'),
+		'export limit cannot select regime' => array(9.0, null, $incidentLines, 230.0, null, null, $notProvided),
+		'missing Pmax unit is not inferred' => array(9.0, 30, $incidentLines, 230.0, 50, null, $notProvided),
+		'unit without dossier value not used' => array(9.0, 30, $incidentLines, 230.0, null, 'kVA', $notProvided),
+		'wrong dossier unit omitted' => array(9.0, 30, $incidentLines, 230.0, 50, 'kWc', $notProvided),
+		'zero is not complete nominal data' => array(9.0, 30, array($zeroNominalPower), 0.0, null, null, $notProvided),
+		'missing plant power' => array(null, 30, $incidentLines, 230.0, null, null, $notProvided),
+		'missing active and nominal power' => array(9.0, 30, array($first, $noActivePower), null, null, null, $notProvided),
+		'maximum and apparent do not substitute for nominal' => array(9.0, 30, array($noNominalPower), 30.0, null, null, $notProvided),
+		'no inverters' => array(9.0, 30, array($module), null, null, null, $notProvided),
 	) as $label => $case) {
-		$casePlant = (object) array('installed_power' => $case[0]);
-		$attestation = (object) array('lines' => $case[1]);
+		$casePlant = (object) array('installed_power' => $case[0], 'connection_contract_power' => $case[1]);
+		$attestation = (object) array(
+			'lines' => $case[2], 'max_export_power_kw' => 6,
+			'declared_installed_power' => $case[4], 'declared_installed_power_unit' => $case[5],
+		);
 		checkValue(array(
-			array('AttestationCurtailmentPeakPower', $case[0] === null ? 'AttestationDynamicNotProvided' : price($case[0]).' kWc'),
-			array('AttestationCurtailmentMaxInverterPower', $case[2] === null ? 'AttestationDynamicNotProvided' : price($case[2]).' kW'),
-			array('AttestationCurtailmentDeclaredPower', $case[3]),
+			array('AttestationCurtailmentPeakPower', $case[0] === null ? $notProvided : price($case[0]).' kWc'),
+			array('AttestationCurtailmentMaxInverterPower', $case[3] === null ? $notProvided : price($case[3]).' kW'),
+			array('AttestationCurtailmentDeclaredPower', $case[6]),
 		), $powerRows->invoke($pdfModel, $casePlant, $attestation, $langs), $model.' '.$label);
 	}
 }

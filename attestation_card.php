@@ -216,6 +216,12 @@ function powerplantpvAttestationSetFromPost($object, $allowSignatureMetadata = 0
 	}
 	$object->bta_contract_number = GETPOST('bta_contract_number', 'alphanohtml');
 	$object->max_export_power_kw = powerplantpvAttestationGetPostDecimalOrNull('max_export_power_kw');
+	if ((int) $object->status !== PowerPlantPVAttestation::STATUS_SIGNED
+		&& in_array($object->type_code, array(PowerPlantPVAttestationTypes::TYPE_BRIDAGE_DYNAMIQUE_ONDULEUR, PowerPlantPVAttestationTypes::TYPE_BRIDAGE_STATIQUE_ONDULEUR), true)) {
+		$object->declared_installed_power = powerplantpvAttestationGetPostDecimalOrNull('declared_installed_power');
+		$unit = GETPOST('declared_installed_power_unit', 'aZ09');
+		$object->declared_installed_power_unit = in_array($unit, array('kVA', 'kW'), true) ? $unit : null;
+	}
 	$object->max_frequency_hz = powerplantpvAttestationGetPostDecimalOrNull('max_frequency_hz');
 	$object->landscape_integration_prime = GETPOSTINT('landscape_integration_prime');
 	$object->note_public = GETPOST('note_public', 'restricthtml');
@@ -529,6 +535,12 @@ if ($action == 'create' || $action == 'edit') {
 	print '<tr><td>'.$langs->trans('AttestationDate').'</td><td>'.$form->selectDate($object->date_attestation, 'date_attestation', 0, 0, 0, '', 1, 1).'</td></tr>';
 	if (in_array($object->type_code, array(PowerPlantPVAttestationTypes::TYPE_BRIDAGE_DYNAMIQUE_ONDULEUR, PowerPlantPVAttestationTypes::TYPE_BRIDAGE_STATIQUE_ONDULEUR), true)) {
 		print '<tr><td>'.$langs->trans('AttestationMaxExportPowerKw').'</td><td><input type="text" class="flat maxwidth100 right" name="max_export_power_kw" value="'.dol_escape_htmltag($object->max_export_power_kw).'"></td></tr>';
+		if ((int) $object->status !== PowerPlantPVAttestation::STATUS_SIGNED) {
+			print '<tr><td>'.$langs->trans('AttestationCurtailmentDossierDeclaredPower').'</td><td>';
+			print '<input type="text" class="flat maxwidth100 right" name="declared_installed_power" value="'.dol_escape_htmltag($object->declared_installed_power).'" aria-label="'.dol_escape_htmltag($langs->transnoentities('AttestationCurtailmentDossierDeclaredPower')).'"> ';
+			print $form->selectarray('declared_installed_power_unit', array('kVA' => 'kVA', 'kW' => 'kW'), $object->declared_installed_power_unit, 1);
+			print '<div class="opacitymedium">'.$langs->trans('AttestationCurtailmentDossierDeclaredHelp').'</div></td></tr>';
+		}
 	}
 	if ($object->type_code == PowerPlantPVAttestationTypes::TYPE_REGLAGE_MAX_FREQ_51_5HZ) {
 		print '<tr><td>'.$langs->trans('AttestationMaxFrequencyHz').'</td><td><input type="text" class="flat maxwidth100 right" name="max_frequency_hz" value="'.dol_escape_htmltag($object->max_frequency_hz).'"></td></tr>';
@@ -594,6 +606,9 @@ if ($action == 'create' || $action == 'edit') {
 	print '<tr><td>'.$langs->trans('AttestationDate').'</td><td>'.dol_print_date($object->date_attestation, 'day').'</td></tr>';
 	if (in_array($object->type_code, array(PowerPlantPVAttestationTypes::TYPE_BRIDAGE_DYNAMIQUE_ONDULEUR, PowerPlantPVAttestationTypes::TYPE_BRIDAGE_STATIQUE_ONDULEUR), true)) {
 		print '<tr><td>'.$langs->trans('AttestationMaxExportPowerKw').'</td><td>'.($object->max_export_power_kw !== null && $object->max_export_power_kw !== '' ? price($object->max_export_power_kw) : '').'</td></tr>';
+		if (is_numeric($object->declared_installed_power) && in_array($object->declared_installed_power_unit, array('kVA', 'kW'), true)) {
+			print '<tr><td>'.$langs->trans('AttestationCurtailmentDossierDeclaredPower').'</td><td>'.price($object->declared_installed_power).' '.dol_escape_htmltag($object->declared_installed_power_unit).'</td></tr>';
+		}
 	}
 	if ($object->type_code == PowerPlantPVAttestationTypes::TYPE_REGLAGE_MAX_FREQ_51_5HZ) {
 		print '<tr><td>'.$langs->trans('AttestationMaxFrequencyHz').'</td><td>'.($object->max_frequency_hz !== null && $object->max_frequency_hz !== '' ? price($object->max_frequency_hz) : '').'</td></tr>';
