@@ -2494,9 +2494,19 @@ function powerplantpvReportRenderDcMeasureCard($measure, $editable, $form)
 	}
 	print '<label>'.$langs->trans('PowerPlantPVStringRef').'<input type="text" class="flat powerplantpv-report-control" name="'.$name.'[string_ref]" value="'.dol_escape_htmltag((string) $measure->string_ref).'"></label>';
 	print '<label>'.$langs->trans('PowerPlantPVOpenCircuitVoltage').'<span class="powerplantpv-control-with-unit"><input type="text" class="flat powerplantpv-report-control right" name="'.$name.'[open_circuit_voltage]" value="'.dol_escape_htmltag(powerplantpvReportDcInputNumberValue($measure->open_circuit_voltage)).'"><span class="opacitymedium">V</span></span></label>';
-	print '<span class="powerplantpv-dc-switch">'.$langs->trans('PowerPlantPVPolarityChecked');
-	powerplantpvReportRenderBinarySwitch($name.'[polarity_checked]', (string) (int) $measure->polarity_checked, '1', '0', $langs->transnoentities('PowerPlantPVPolarityChecked'), true);
-	print '</span>';
+	// Unlike a checkbox, this submits an explicit "No" even on a new measurement.
+	$polarityValue = (string) $measure->polarity_checked;
+	if (!in_array($polarityValue, array('-1', '1', '0'), true)) {
+		$polarityValue = '-1';
+	}
+	$polarityOptions = array(
+		'-1' => $langs->transnoentities('PowerPlantPVDataNotFilled'),
+		'1' => $langs->transnoentities('Yes'),
+		'0' => $langs->transnoentities('No'),
+	);
+	print '<label>'.dol_escape_htmltag($langs->transnoentities('PowerPlantPVPolarityChecked'));
+	print $form->selectarray($name.'[polarity_checked]', $polarityOptions, $polarityValue, 0, 0, 0, '', 0, 0, 0, '', 'powerplantpv-report-control', 0);
+	print '</label>';
 	$insulationLabel = $langs->transnoentities('PowerPlantPVInsulationStatus');
 	if (getDolGlobalInt('POWERPLANTPV_REPORT_COMPACT_CONFORMITY')) {
 		print '<span class="powerplantpv-dc-switch">'.dol_escape_htmltag($insulationLabel);

@@ -211,10 +211,82 @@ $emptyManual->open_circuit_voltage = 0;
 checkMaintenance(count(PowerPlantPVReportPresentation::visibleMeasures(array($emptyManual), false)) === 1, 'Legacy manual measurement zero is retained');
 // Execute the real page validators without bootstrapping a web session.
 $reportPage = file_get_contents(dirname(__DIR__).'/maintenance_intervention_report.php');
-foreach (array('powerplantpvReportFilterRenderableFields', 'powerplantpvReportFindMissingRequiredFields', 'powerplantpvReportRequiredFieldIsEmpty', 'powerplantpvReportIsHtmlTextEmpty', 'powerplantpvReportLocalizedObjectLabel', 'powerplantpvReportFieldIsPreviousReading', 'powerplantpvReportIsNumericFieldType') as $functionName) {
-	if (!preg_match('/^function '.preg_quote($functionName, '/').'\([^\n]*\)\R\{.*?^\}/ms', $reportPage, $match)) { throw new RuntimeException('Missing report validator '.$functionName); }
+foreach (array('powerplantpvReportFilterRenderableFields', 'powerplantpvReportFindMissingRequiredFields', 'powerplantpvReportRequiredFieldIsEmpty', 'powerplantpvReportIsHtmlTextEmpty', 'powerplantpvReportLocalizedObjectLabel', 'powerplantpvReportFieldIsPreviousReading', 'powerplantpvReportIsNumericFieldType', 'powerplantpvReportRenderDcMeasureCard', 'powerplantpvReportDcMeasureIsManual', 'powerplantpvReportDcMeasureIsUsed', 'powerplantpvReportDcDisplayIndex', 'powerplantpvReportDcInputNumberValue', 'powerplantpvReportRenderBinarySwitch', 'powerplantpvReportRenderConformityRadios', 'powerplantpvReportGetSubmittedDcMeasures') as $functionName) {
+	if (!preg_match('/^function '.preg_quote($functionName, '/').'\([^\n]*\)(?:: [a-z]+)?\R\{.*?^\}/ms', $reportPage, $match)) { throw new RuntimeException('Missing report validator '.$functionName); }
 	eval($match[0]);
 }
+// Exercise the real DC card and its POST parser without bootstrapping Dolibarr.
+$GLOBALS['maintenanceDcPost'] = array();
+function GETPOST($key, $type = '')
+{
+	return $key === 'dc_measures' && $type === 'array' ? $GLOBALS['maintenanceDcPost'] : '';
+}
+function dol_escape_htmltag($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+function dol_string_nohtmltag($value) { return strip_tags($value); }
+function getDolGlobalInt($key) { return $key === 'POWERPLANTPV_REPORT_COMPACT_CONFORMITY' ? 1 : 0; }
+function img_picto($label, $name) { return ''; }
+
+$langs = new class {
+	public function trans($key) { return $key; }
+	public function transnoentities($key) { return $key; }
+};
+$dcMeasure = (object) array(
+	'id' => 1,
+	'stable_key' => 'test:dc:manual:1',
+	'is_connected' => 1,
+	'inverter_label' => '',
+	'mppt_number' => 1,
+	'pv_input_number' => 1,
+	'string_ref' => '',
+	'open_circuit_voltage' => null,
+	'insulation_positive_to_ground' => null,
+	'insulation_negative_to_ground' => null,
+	'insulation_status' => '',
+	'positive_to_ground_voltage' => null,
+	'negative_to_ground_voltage' => null,
+	'observation' => '',
+	'polarity_checked' => -1,
+);
+$dcKey = md5($dcMeasure->stable_key);
+$polarityField = 'dc_measures['.$dcKey.'][polarity_checked]';
+$dcForm = new class {
+	public function selectarray($name, $options, $selected, $showEmpty): string
+	{
+		checkMaintenance($showEmpty === 0, 'Polarity must not add a duplicate empty choice');
+		$html = '<select name="'.dol_escape_htmltag($name).'">';
+		foreach ($options as $value => $label) {
+			$html .= '<option value="'.$value.'"'.($selected === (string) $value ? ' selected' : '').'>'.dol_escape_htmltag($label).'</option>';
+		}
+		return $html.'</select>';
+	}
+};
+$renderDcCard = static function () use ($dcMeasure, $dcForm): string {
+	ob_start();
+	powerplantpvReportRenderDcMeasureCard($dcMeasure, true, $dcForm);
+	return ob_get_clean();
+};
+$polarityOptions = static function (string $html) use ($polarityField): array {
+	checkMaintenance(substr_count($html, 'name="'.$polarityField.'"') === 1, 'Polarity uses one successful form control');
+	$pattern = '/<select\b[^>]* name="'.preg_quote($polarityField, '/').'"[^>]*>(.*?)<\/select>/s';
+	checkMaintenance(preg_match($pattern, $html, $select) === 1, 'A new polarity check has an explicit three-state select');
+	preg_match_all('/<option value="(-?\d+)"( selected)?>([^<]*)<\/option>/', $select[1], $options, PREG_SET_ORDER);
+	return $options;
+};
+$initialOptions = $polarityOptions($renderDcCard());
+checkMaintenance(array_column($initialOptions, 3) === array('PowerPlantPVDataNotFilled', 'Yes', 'No'), 'Unanswered, Yes and No have distinct choices');
+checkMaintenance($initialOptions[0][1] === '-1' && $initialOptions[0][2] === ' selected', 'A new check is unanswered until the technician chooses');
+foreach (array(-1, 0, 1) as $expectedPolarity) {
+	$option = array_values(array_filter($initialOptions, static fn ($row) => $row[1] === (string) $expectedPolarity))[0];
+	parse_str(rawurlencode($polarityField).'='.rawurlencode($option[1]), $payload);
+	$GLOBALS['maintenanceDcPost'] = $payload['dc_measures'];
+	$submitted = powerplantpvReportGetSubmittedDcMeasures();
+	checkMaintenance($submitted[$dcKey]['polarity_checked'] === $expectedPolarity, 'The POST parser preserves polarity '.$expectedPolarity);
+	$dcMeasure->polarity_checked = $submitted[$dcKey]['polarity_checked'];
+	$selected = array_values(array_filter($polarityOptions($renderDcCard()), static fn ($row) => $row[2] === ' selected'));
+	checkMaintenance(count($selected) === 1 && $selected[0][1] === $option[1], 'The card reopens with polarity '.$expectedPolarity);
+}
+unset($GLOBALS['maintenanceDcPost']);
+
 class PowerPlantPVReportField
 {
 	public static $rows = array();
