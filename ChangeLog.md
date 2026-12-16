@@ -1,11 +1,13 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.12.1 — À publier
+## 1.12.1 — 2026-12-16
 
-- Les attestations de bridage dynamique et statique distinguent la puissance crête des modules (kWc), la puissance active maximale cumulée des onduleurs (kW) et la puissance installée déclarée (kVA en BT, kW en HTA). La valeur déclarée reprend la puissance et l’unité du dossier Enedis. À défaut, pour un raccordement documenté jusqu’à 36 kVA, elle est calculée en kVA à partir du total des modules et du total nominal des onduleurs. Au-delà de 36 kVA, le calcul additionne les minima par onduleur avant arrondi supérieur. À défaut de répartition complète, le minimum des totaux est identifié comme une estimation haute. Choisir l’unité BT ou HTA pour le calcul, sinon le PDF affiche la puissance active en kW. Une infobulle sur la fiche explique le calcul et ses limites. Actualiser le module pour ajouter les champs de saisie dans les attestations.
-- Dès Dolibarr 24, le libellé de la centrale apparaît sous sa référence dans les maintenances et dans la liste des centrales lorsque la colonne « Libellé » est masquée. Cette colonne reste disponible pour filtrer et trier. Elle est masquée par défaut, sans modifier les préférences enregistrées.
-- Dans les listes, Dolibarr 20 à 23 conserve son affichage actuel.
-- Le PDF de maintenance préventive regroupe la synthèse, les contrôles, les relevés et les mesures DC par centrale sur toutes les versions prises en charge. Chaque page rappelle la centrale concernée. Les données communes et les signatures terminent le rapport. Aucune migration nécessaire.
+- Sur les attestations de bridage statique et dynamique, la puissance installée du dossier Enedis est prioritaire. À défaut, le calcul utilise les puissances nominales jusqu’à 36 kVA inclus. Au-delà, il additionne les minima par onduleur avant arrondi supérieur. Sans répartition complète, le PDF indique une estimation haute. Une infobulle explique le calcul et ses limites.
+- Dès Dolibarr 24, le libellé de la centrale apparaît sous sa référence dans les maintenances et dans la liste des centrales lorsque la colonne « Libellé » est masquée. Cette colonne reste disponible pour filtrer et trier. Elle est masquée par défaut, sans modifier les préférences enregistrées. Les versions 20 à 23 conservent leur affichage.
+- Le PDF de maintenance préventive regroupe la synthèse, les contrôles, les relevés et les mesures DC par centrale. Chaque page rappelle la centrale concernée. Les données communes et les signatures terminent le rapport.
+- Les contrôles DC utilisent les commandes natives de Dolibarr. Le contrôle de polarité enregistre la réponse « Non » dès la première sélection.
+
+**Mise à jour** — Actualiser le module pour ajouter les champs facultatifs de puissance et d’unité aux attestations. Au-delà de 36 kVA, choisir kVA en BT ou kW en HTA. Sans unité, le PDF affiche la puissance active en kW. Les PDF existants restent inchangés.
 
 ## 1.12.0 — 2026-12-08
 
