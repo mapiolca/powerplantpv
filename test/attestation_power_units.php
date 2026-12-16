@@ -368,6 +368,29 @@ foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
 	$db->strings = array();
 }
 
+// Exercise the Ajax parameters and the local help used before the first save.
+if (!function_exists('dol_escape_htmltag')) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+}
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+$conf->currency = 'EUR';
+$form = new Form($db);
+$conf->use_javascript_ajax = 1;
+$conf->global->MAIN_ENABLE_AJAX_TOOLTIP = 1;
+$specimen->id = 42;
+$html = powerplantpvAttestationDeclaredPowerLabel($specimen, $form);
+checkValue(true, str_contains($html, 'classforajaxtooltip'), 'native Ajax help');
+preg_match('/data-params="([^"]+)"/', $html, $matches);
+$params = json_decode(html_entity_decode($matches[1] ?? '', ENT_QUOTES), true);
+checkValue(array('id' => 42, 'objecttype' => 'attestation@powerplantpv', 'option' => 'curtailmentPower'), $params, 'Ajax request');
+$help = $specimen->getTooltipContent(array('fromajaxtooltip' => 1, 'option' => 'curtailmentPower'));
+checkValue(true, str_contains($help, '36 kVA') && str_contains($help, 'This estimate'), 'Enedis calculation and estimate');
+$specimen->id = 0;
+$html = powerplantpvAttestationDeclaredPowerLabel($specimen, $form);
+checkValue(true, str_contains($html, 'classfortooltip') && str_contains($html, '36 kVA'), 'local help before save');
+$conf->dol_no_mouse_hover = 1;
+checkValue(true, str_contains(powerplantpvAttestationDeclaredPowerLabel($specimen, $form), $help), 'touch help');
+
 foreach ($failures as $failure) {
 	fwrite(STDERR, 'FAIL '.$failure."\n");
 }

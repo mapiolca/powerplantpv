@@ -1418,7 +1418,7 @@ class ActionsPowerplantpv
 				'element' => 'attestation',
 				'table_element' => 'powerplantpv_attestation',
 				'subelement' => 'attestation',
-				'classpath' => 'custom/powerplantpv/class',
+				'classpath' => 'powerplantpv/class',
 				'classfile' => 'powerplantpvattestation',
 				'classname' => 'PowerPlantPVAttestation',
 				'dir_output' => $diroutput,

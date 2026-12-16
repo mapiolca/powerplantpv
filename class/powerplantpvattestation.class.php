@@ -766,6 +766,24 @@ class PowerPlantPVAttestation extends CommonObject
 		return '';
 	}
 
+	/** @param array<string,mixed> $params Native object tooltip options */
+	public function getTooltipContent($params)
+	{
+		global $langs;
+
+		if (($params['option'] ?? '') !== 'curtailmentPower') {
+			return parent::getTooltipContent($params);
+		}
+
+		// Static help only. Never include object data or extrafields in this field tooltip.
+		$langs->load('powerplantpv@powerplantpv');
+		$sections = array();
+		foreach (array('DossierDeclaredHelp', 'SmallPlantHelp', 'LargePlantHelp', 'EstimateHelp') as $key) {
+			$sections[] = dol_escape_htmltag($langs->transnoentities('AttestationCurtailment'.$key));
+		}
+		return implode('<br><br>', $sections);
+	}
+
 	/**
 	 * Return URL label.
 	 *

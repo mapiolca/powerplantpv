@@ -803,6 +803,26 @@ function powerplantpvAttestationGetBackToListLink($object)
 }
 
 /**
+ * Label shared by the two curtailment forms and the read-only card.
+ */
+function powerplantpvAttestationDeclaredPowerLabel(PowerPlantPVAttestation $object, Form $form): string
+{
+	global $conf, $langs;
+
+	$label = $langs->trans('AttestationCurtailmentDossierDeclaredPower');
+	$params = array('id' => (int) $object->id, 'objecttype' => $object->element.'@'.$object->module, 'option' => 'curtailmentPower');
+	if (empty($conf->use_javascript_ajax) || !empty($conf->dol_no_mouse_hover)) {
+		return $label.'<div class="opacitymedium small">'.$object->getTooltipContent($params).'</div>';
+	}
+	// The native Ajax endpoint requires a persisted object.
+	if ($params['id'] <= 0 || !getDolGlobalInt('MAIN_ENABLE_AJAX_TOOLTIP', 1)) {
+		return $form->textwithpicto($label, $object->getTooltipContent($params));
+	}
+	return '<span class="classforajaxtooltip" title="" data-params="'.dol_escape_htmltag(json_encode($params)).'">'
+		.$label.' '.img_help(1, '').'</span>';
+}
+
+/**
  * Build banner extra HTML.
  *
  * @param	PowerPlantPVAttestation	$object				Attestation
