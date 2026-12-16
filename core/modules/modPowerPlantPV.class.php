@@ -1747,6 +1747,8 @@ class modPowerPlantPV extends DolibarrModules
 				'check_injection_limit' => array('type' => 'smallint', 'value' => '', 'null' => ''),
 				'check_supervision' => array('type' => 'smallint', 'value' => '', 'null' => ''),
 				'max_export_power_kw' => array('type' => 'double', 'value' => '24,8', 'null' => ''),
+				'declared_installed_power' => array('type' => 'double', 'value' => '24,8', 'null' => ''),
+				'declared_installed_power_unit' => array('type' => 'varchar', 'value' => '3', 'null' => ''),
 				'max_frequency_hz' => array('type' => 'double', 'value' => '24,8', 'null' => ''),
 				'landscape_integration_prime' => array('type' => 'smallint', 'value' => '', 'null' => 'DEFAULT 0'),
 				'fk_user_sign' => array('type' => 'integer', 'value' => '', 'null' => ''),

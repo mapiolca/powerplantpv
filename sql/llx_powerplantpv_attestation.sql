@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS llx_powerplantpv_attestation(
 	check_injection_limit smallint,
 	check_supervision smallint,
 	max_export_power_kw double(24,8),
+	declared_installed_power double(24,8),
+	declared_installed_power_unit varchar(3),
 	max_frequency_hz double(24,8),
 	landscape_integration_prime smallint DEFAULT 0,
 	fk_user_sign integer,

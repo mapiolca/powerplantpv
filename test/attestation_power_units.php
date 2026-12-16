@@ -52,6 +52,8 @@ final class AttestationPowerUnitsDatabase
 	public array $products = array();
 	/** @var list<object> */
 	public array $compositionRows = array();
+	/** @var list<object>|false */
+	public $strings = array();
 	public bool $failProductQuery = false;
 	public ?float $savedInstalledPower = null;
 
@@ -63,6 +65,14 @@ final class AttestationPowerUnitsDatabase
 	/** @return ArrayIterator<int,object>|false */
 	public function query(string $sql)
 	{
+		if (strpos($sql, 'SELECT s.fk_inverter,') === 0) {
+			foreach (array('s.fk_powerplant = 42', 's.entity = 1', 's.is_connected = 1', 'panel.pmax', 's.module_power') as $filter) {
+				if (!str_contains($sql, $filter)) {
+					throw new RuntimeException('Missing string scope or power: '.$filter);
+				}
+			}
+			return $this->strings === false ? false : new ArrayIterator($this->strings);
+		}
 		if (strpos($sql, 'SHOW COLUMNS') === 0) {
 			return new ArrayIterator(array());
 		}
@@ -122,6 +132,12 @@ final class AttestationPowerUnitsDatabase
 }
 
 $db = new AttestationPowerUnitsDatabase();
+$user = new class {
+	public int $id = 1;
+	public int $socid = 0;
+	public bool $read = true;
+	public function hasRight(string ...$keys): bool { return $this->read; }
+};
 require_once dirname(__DIR__).'/lib/powerplantpv_attestation.lib.php';
 require_once dirname(__DIR__).'/lib/powerplantpv_powerplant.lib.php';
 foreach (array('bridage_dynamique', 'bridage_statique', 'reglage_max_freq') as $model) {
@@ -289,24 +305,91 @@ foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
 	$powerRows = $reflection->getMethod('getCurtailmentPowerRows');
 	$powerRows->setAccessible(true);
 	$noActivePower = equipmentFixture(null, null, '33000');
+	$noNominalPower = equipmentFixture('30000', null, '33000');
+	$zeroNominalPower = equipmentFixture('0', '0', '0');
+	$unevenInverters = array(equipmentFixture('40000', '40000', '40000'), equipmentFixture('50000', '50000', '50000'));
+	$notProvided = 'AttestationDynamicNotProvided';
 	foreach (array(
-		'modules limit production' => array('221.84', $incidentLines, 230.0, '222 kW'),
-		'inverters limit production' => array(35.0, array($first, $second, $rogowski), 30.500125, '31 kW'),
-		'exact integer' => array(231.0, $incidentLines, 230.0, '230 kW'),
-		'zero' => array(9.0, array($zero), 0.0, '0 kW'),
-		'missing plant power' => array(null, $incidentLines, 230.0, 'AttestationDynamicNotProvided'),
-		'missing active power' => array(9.0, array($first, $noActivePower), null, 'AttestationDynamicNotProvided'),
-		'no inverters' => array(9.0, array($module), null, 'AttestationDynamicNotProvided'),
+		'panel-limited at exactly 36 kVA' => array(36.75, 36, $incidentLines, 230.0, null, null, price(36.75).' kVA'),
+		'nominal limits production below 36 kVA' => array(35.0, 30, array($first, $second, $rogowski), 30.500125, null, null, price(25.45).' kVA'),
+		'just over 36 uses rounded maximum total' => array(35.0, 36.01, array($first, $second), 30.500125, null, null, price(31).' kW', 'AttestationCurtailmentEstimatedPower'),
+		'panel-limited estimate' => array(221.84, 150, $incidentLines, 230.0, null, null, price(222).' kW', 'AttestationCurtailmentEstimatedPower'),
+		'missing inverter power above 36' => array(90, 45, array($first, $noActivePower), null, null, null, $notProvided),
+		'single inverter nominal fallback' => array(90, 45, array(equipmentFixture(null, '42000', null)), 42.0, null, 'kVA', price(42).' kVA', 'AttestationCurtailmentCalculatedPower'),
+		'large BT dossier overrides live totals' => array(90.0, 45, $unevenInverters, 90.0, 50, 'kVA', price(50).' kVA'),
+		'HTA dossier unit preserved' => array(221.84, 150, $incidentLines, 230.0, 199, 'kW', price(199).' kW'),
+		'export limit cannot select regime' => array(9.0, null, $incidentLines, 230.0, null, null, $notProvided),
+		'missing Pmax unit is not inferred' => array(9.0, 30, $incidentLines, 230.0, 50, null, $notProvided),
+		'BT unit alone allows calculation' => array(9.0, 30, $incidentLines, 230.0, null, 'kVA', price(9).' kVA'),
+		'wrong dossier unit omitted' => array(9.0, 30, $incidentLines, 230.0, 50, 'kWc', $notProvided),
+		'zero is not complete nominal data' => array(9.0, 30, array($zeroNominalPower), 0.0, null, null, $notProvided),
+		'missing plant power' => array(null, 30, $incidentLines, 230.0, null, null, $notProvided),
+		'missing active and nominal power' => array(9.0, 30, array($first, $noActivePower), null, null, null, $notProvided),
+		'maximum and apparent do not substitute for nominal' => array(9.0, 30, array($noNominalPower), 30.0, null, null, $notProvided),
+		'no inverters' => array(9.0, 30, array($module), null, null, null, $notProvided),
 	) as $label => $case) {
-		$casePlant = (object) array('installed_power' => $case[0]);
-		$attestation = (object) array('lines' => $case[1]);
+		$casePlant = (object) array('installed_power' => $case[0], 'connection_contract_power' => $case[1]);
+		$attestation = (object) array(
+			'lines' => $case[2], 'max_export_power_kw' => 6,
+			'declared_installed_power' => $case[4], 'declared_installed_power_unit' => $case[5],
+		);
 		checkValue(array(
-			array('AttestationCurtailmentPeakPower', $case[0] === null ? 'AttestationDynamicNotProvided' : price($case[0]).' kWc'),
-			array('AttestationCurtailmentMaxInverterPower', $case[2] === null ? 'AttestationDynamicNotProvided' : price($case[2]).' kW'),
-			array('AttestationCurtailmentDeclaredPower', $case[3]),
+			array('AttestationCurtailmentPeakPower', $case[0] === null ? $notProvided : price($case[0]).' kWc'),
+			array('AttestationCurtailmentMaxInverterPower', $case[3] === null ? $notProvided : price($case[3]).' kW'),
+			array($case[7] ?? 'AttestationCurtailmentDeclaredPower', $case[6]),
 		), $powerRows->invoke($pdfModel, $casePlant, $attestation, $langs), $model.' '.$label);
 	}
+	$plant = (object) array('id' => 42, 'entity' => 1, 'installed_power' => 90, 'connection_contract_power' => 50);
+	$unevenInverters[0]->fk_powerplant_line = 11;
+	$unevenInverters[1]->fk_powerplant_line = 12;
+	$attestation = (object) array('fk_powerplant' => 42, 'lines' => $unevenInverters, 'declared_installed_power_unit' => 'kVA');
+	$a = (object) array('fk_inverter' => 11, 'module_count' => 100, 'module_power' => 600);
+	$b = (object) array('fk_inverter' => 12, 'module_count' => 30, 'module_power' => 500);
+	foreach (array(
+		'complete, multiple strings' => array(array($a, $b, $b), 'Calculated', price(70).' kVA'),
+		'unbalanced total' => array(array($a, $b), 'Estimated', price(90).' kVA'),
+		'absent' => array(array(), 'Estimated', price(90).' kVA'),
+		'read error' => array(false, 'Declared', $notProvided),
+	) as $label => [$strings, $kind, $value]) {
+		$db->strings = $strings;
+		$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+		checkValue(array('AttestationCurtailment'.$kind.'Power', $value), $rows[2], $model.' '.$label);
+	}
+	$db->strings = array($a, $b, $b);
+	$user->read = false;
+	$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+	checkValue(array('AttestationCurtailmentEstimatedPower', price(90).' kVA'), $rows[2], $model.' no access to wiring');
+	$user->read = true;
+	$attestation->declared_installed_power_unit = 'kW';
+	$a->module_power = 598;
+	$b->module_power = 503.33333333;
+	$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+	checkValue(array('AttestationCurtailmentCalculatedPower', price(71).' kW'), $rows[2], $model.' HTA rounded after summing');
+	$db->strings = array();
 }
+
+// Exercise the Ajax parameters and the local help used before the first save.
+if (!function_exists('dol_escape_htmltag')) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+}
+require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
+$conf->currency = 'EUR';
+$form = new Form($db);
+$conf->use_javascript_ajax = 1;
+$conf->global->MAIN_ENABLE_AJAX_TOOLTIP = 1;
+$specimen->id = 42;
+$html = powerplantpvAttestationDeclaredPowerLabel($specimen, $form);
+checkValue(true, str_contains($html, 'classforajaxtooltip'), 'native Ajax help');
+preg_match('/data-params="([^"]+)"/', $html, $matches);
+$params = json_decode(html_entity_decode($matches[1] ?? '', ENT_QUOTES), true);
+checkValue(array('id' => 42, 'objecttype' => 'attestation@powerplantpv', 'option' => 'curtailmentPower'), $params, 'Ajax request');
+$help = $specimen->getTooltipContent(array('fromajaxtooltip' => 1, 'option' => 'curtailmentPower'));
+checkValue(true, str_contains($help, '36 kVA') && str_contains($help, 'This estimate'), 'Enedis calculation and estimate');
+$specimen->id = 0;
+$html = powerplantpvAttestationDeclaredPowerLabel($specimen, $form);
+checkValue(true, str_contains($html, 'classfortooltip') && str_contains($html, '36 kVA'), 'local help before save');
+$conf->dol_no_mouse_hover = 1;
+checkValue(true, str_contains(powerplantpvAttestationDeclaredPowerLabel($specimen, $form), $help), 'touch help');
 
 foreach ($failures as $failure) {
 	fwrite(STDERR, 'FAIL '.$failure."\n");
