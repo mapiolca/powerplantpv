@@ -231,7 +231,7 @@ $dataset = array(
 	'report' => (object) array('report_template_label' => 'Rapport de maintenance préventive', 'intervention_nature_label' => 'Maintenance préventive'),
 	'thirdparty' => (object) array('name' => 'SCI TEST', 'address' => '1 rue du Test', 'zip' => '33000', 'town' => 'Bordeaux', 'country_code' => 'FR'),
 	'project' => null, 'contracts' => array(array('ref' => 'CT2611-0007')),
-	'internal_contacts' => array(array('name' => 'Technicien Test', 'function' => '')),
+	'internal_contacts' => array(array('name' => 'Agent Affecté'), array('name' => 'Responsable Suivi')),
 	'source_services' => array(), 'powerplants' => array($plant),
 	'general_sections' => $general, 'sections_by_powerplant' => array(7 => $sections),
 );
@@ -367,7 +367,7 @@ visualPdfCheck(strpos($multi, 'Coffrets Sud') > $south && strpos($multi, 'Coffre
 visualPdfCheck(str_contains($multi, $langs->transnoentities('PowerPlantPVVisualAnswerSummary', 20, 21))
 	&& str_contains($multi, $langs->transnoentities('PowerPlantPVVisualAnswerSummary', 1, 1)), 'Shared answers are excluded from both plant summaries');
 visualPdfCheck(substr_count($multi, $langs->transnoentities('PowerPlantPVReportSignatures')) === 1
-	&& strpos($multi, 'Technicien Test') > strpos($multi, 'Coffrets sans équipement'), 'One final signature block covers the intervention');
+	&& strpos($multi, $langs->transnoentities('PowerPlantPVReportTechnicianSignature')) > strpos($multi, 'Coffrets sans équipement'), 'One final signature block covers the intervention');
 $mixed = $flat($contents['mixed']);
 if ($storedSignature) {
 	visualPdfCheck(strpos($mixed, 'Intervenant Signataire') !== false && strpos($mixed, '18/11/2026') !== false, 'The PDF displays the technician signer and date');
@@ -389,7 +389,11 @@ visualPdfCheck(strpos($flat($client), $serviceTitle) !== false && strpos($flat($
 visualPdfCheck(strpos($flat($client), 'Responsable Recette') !== false
 	&& strpos($flat($client), $langs->transnoentities('PowerPlantPVTechnicalSignAuthenticated')) !== false,
 	'An authenticated technical signature prints the recorded signer');
-visualPdfCheck(strpos($default, 'Technicien Test') !== false && strpos($default, $langs->transnoentities('PowerPlantPVVisualCustomerSignature')) !== false, 'Signature cards show the technician and the customer');
+foreach (array($default, $multi, $mixed, $client) as $rendered) {
+	visualPdfCheck(!str_contains($flat($rendered), 'Agent Affecté') && !str_contains($flat($rendered), 'Responsable Suivi'),
+		'Contacts never substitute for the recorded signer');
+}
+visualPdfCheck(strpos($default, $langs->transnoentities('PowerPlantPVReportTechnicianSignature')) !== false && strpos($default, $langs->transnoentities('PowerPlantPVVisualCustomerSignature')) !== false, 'Signature cards show the technician and the customer');
 
 $reportFile = $dataRoot.'/pair.pdf';
 $annexFile = $dataRoot.'/pair-annexe.pdf';

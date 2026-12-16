@@ -1,5 +1,13 @@
 # POWERPLANTPV FOR [DOLIBARR ERP & CRM](https://www.dolibarr.org)
 
+## Signatures des rapports d’intervention (1.12.2)
+
+Vérifiez dans le dictionnaire des types de contacts que les deux rôles internes des interventions sont actifs, notamment **Intervenant** (`INTERVENING`) sur Dolibarr 24. Activez « Autoriser la signature du responsable technique » dans les réglages du rapport pour demander ce visa.
+
+- Lors de la création ou validation d’une intervention, de l’enregistrement ou de la finalisation du rapport, le superadministrateur et les titulaires du droit de signature technique deviennent responsables du suivi (`INTERREPFOLL`). Les autres utilisateurs internes deviennent intervenants. La clôture ajoute uniquement le responsable habilité.
+- La signature comme technicien est accessible à un rédacteur du rapport ou à un intervenant déjà affecté. Le droit de signature technique suffit pour le visa technique sans lien hiérarchique. Le superadministrateur peut signer dans les deux rôles. Chaque signature ajoute le rôle choisi sans retirer les autres contacts.
+- Seuls les noms et dates enregistrés lors des signatures figurent dans les cases correspondantes. Régénérez les PDF non signés pour corriger les anciennes cases préremplies. Préservez les originaux déjà signés.
+
 ## Features
 
 - Manage photovoltaic power plants in Dolibarr.

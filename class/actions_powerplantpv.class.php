@@ -389,7 +389,7 @@ class ActionsPowerplantpv
 	 */
 	public function AddSignature($parameters, &$object, &$action, $hookmanager)
 	{
-		global $conf, $langs, $online_sign_name;
+		global $conf, $db, $langs;
 
 		if ($action !== 'importSignature' || !$object instanceof Fichinter || !isModEnabled('powerplantpv')
 			|| !in_array('ajaxonlinesign', $this->getContexts($parameters, $hookmanager), true)) {
@@ -401,6 +401,51 @@ class ActionsPowerplantpv
 		if ($entity <= 0 || $entity !== (int) $conf->entity || $ownerRoot === '') {
 			return 0;
 		}
+
+		// Check before validating the source name: after signing, last_main_doc is the signed copy.
+		require_once __DIR__.'/powerplantpvreport.class.php';
+		$report = new PowerPlantPVReport($db);
+		if ($db->begin() <= 0) {
+			throw new RuntimeException('Could not lock the intervention for signing.');
+		}
+		$published = '';
+		try {
+			$reservation = $report->reserveClientSignature($object);
+			if ($reservation === -2) {
+				$db->rollback();
+				// A negative hook result still advances the status in the native AJAX endpoint.
+				$langs->load('powerplantpv@powerplantpv');
+				http_response_code(409);
+				header('Content-Type: text/plain; charset=UTF-8');
+				exit($langs->transnoentitiesnoconv('PowerPlantPVReportClientAlreadySigned'));
+			}
+			if ($reservation < 0) {
+				throw new RuntimeException('Could not reserve the client signature.');
+			}
+			if (!$reservation || !$this->stampClientReport($parameters, $object, $ownerRoot, $published)) {
+				$db->rollback();
+				return 0;
+			}
+			// Publish the receiver status with the PDF before releasing the intervention lock.
+			$statuses = PowerPlantPVReport::interventionSignatureStatuses();
+			$receiver = $statuses['STATUS_SIGNED_RECEIVER_ONLINE'] ?? $statuses['STATUS_SIGNED_RECEIVER'];
+			if ($report->synchronizeInterventionSignature($object, new User($db), $receiver) !== 1 || $db->commit() <= 0) {
+				throw new RuntimeException('Could not commit the signed report.');
+			}
+			return 1;
+		} catch (Throwable $exception) {
+			$db->rollback();
+			if ($published !== '') {
+				dol_delete_file($published, 1, 1, 1, null, false, 0);
+			}
+			throw $exception;
+		}
+	}
+
+	/** @param array<string,mixed> $parameters Native PDF paths */
+	private function stampClientReport(array $parameters, Fichinter $object, string $ownerRoot, string &$published): int
+	{
+		global $data, $langs, $online_sign_name;
 
 		$ref = dol_sanitizeFileName($object->ref);
 		$directory = realpath($ownerRoot.'/'.$ref);
@@ -433,11 +478,12 @@ class ActionsPowerplantpv
 			return 0;
 		}
 
-		$image = $directory.DIRECTORY_SEPARATOR.'signatures'.DIRECTORY_SEPARATOR.$stamp[1].'_signature.png';
+		// Native onlineSign.php saves PNGs with second precision before calling this hook.
+		// Stamp this request's decoded bytes even if a concurrent POST reused the same filename.
 		$x = (float) $placement[2];
 		$y = (float) $placement[3];
 		$width = (float) $placement[4];
-		$imageSize = realpath($image) === $image ? getimagesize($image) : false;
+		$imageSize = is_string($data) && $data !== '' ? getimagesizefromstring($data) : false;
 		if ((int) $placement[1] !== $pages || $x < 0 || $y < 14 || $width <= 10
 			|| ($imageSize[2] ?? 0) !== IMAGETYPE_PNG
 			|| is_link($target) || file_exists($target)) {
@@ -474,7 +520,7 @@ class ActionsPowerplantpv
 		$scale = min($width / $imageSize[0], $maxSignatureHeight / $imageSize[1]);
 		$signatureWidth = $imageSize[0] * $scale;
 		$signatureHeight = $imageSize[1] * $scale;
-		$pdf->Image($image, $x + ($width - $signatureWidth) / 2, $y + ($maxSignatureHeight - $signatureHeight) / 2, $signatureWidth, $signatureHeight);
+		$pdf->Image('@'.$data, $x + ($width - $signatureWidth) / 2, $y + ($maxSignatureHeight - $signatureHeight) / 2, $signatureWidth, $signatureHeight);
 
 		$temporaryFile = tempnam($directory, '.ppv-signed-');
 		if ($temporaryFile === false) {
@@ -486,31 +532,13 @@ class ActionsPowerplantpv
 			if (!filesize($temporaryFile) || !rename($temporaryFile, $target)) {
 				throw new RuntimeException('Unable to publish the signed maintenance report.');
 			}
+			$published = $target;
 			if ($object->indexFile($target, 1) < 0) {
-				dol_delete_file($target, 1, 1, 1, null, false, 0);
 				throw new RuntimeException('Unable to index the signed maintenance report.');
 			}
 		} finally {
 			if (is_file($temporaryFile)) {
 				dol_delete_file($temporaryFile, 1, 1, 1, null, false, 0);
-			}
-		}
-
-		// Dolibarr v20 stamps the PDF but does not persist a receiver status for interventions.
-		if (version_compare(DOL_VERSION, '21.0.0', '<')) {
-			global $db;
-			require_once __DIR__.'/powerplantpvreport.class.php';
-			$report = new PowerPlantPVReport($db);
-			$statuses = PowerPlantPVReport::interventionSignatureStatuses();
-			if ($db->begin() <= 0) {
-				throw new RuntimeException('Could not start signature status synchronization.');
-			}
-			$state = $report->readInterventionSignatureState($object, true);
-			if ($state === null
-				|| $report->synchronizeInterventionSignature($object, new User($db), $statuses['STATUS_SIGNED_RECEIVER']) < 0
-				|| $db->commit() <= 0) {
-				$db->rollback();
-				throw new RuntimeException('Could not synchronize the intervention signature status.');
 			}
 		}
 

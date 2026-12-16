@@ -191,9 +191,8 @@ if (powerplantpvReportSignatureAvailable() && !empty($conf->use_javascript_ajax)
 $canSign = $reportFetch > 0 && (int) $signatureState->fk_statut === Fichinter::STATUS_VALIDATED
 	&& $report->isSaved() && $signatureScript !== '';
 $signingAllowed = array(
-	'technician' => $canSign && !$technicianSigned && $report->isAssignedTechnician($intervention, $user),
-	'technical' => $canSign && !$technicalSigned && ($user->hasRight('powerplantpv', 'report', 'sign_technical') || !empty($user->admin))
-		&& $report->technicalSignatureEnabled() && $report->isTechnicalSupervisor($intervention, $user),
+	'technician' => $canSign && !$technicianSigned && $report->canSignInternal($intervention, $user, 'technician'),
+	'technical' => $canSign && !$technicalSigned && $report->canSignInternal($intervention, $user, 'technical'),
 );
 // Self-inspection reports: each part is signed on the day of its tests and only that part is frozen.
 $partsHelper = new PowerPlantPVReportParts($db);
@@ -271,7 +270,9 @@ if (($action === 'prepare_part_signature' || $action === 'sign_part') && $isPart
 			}
 		}
 		if ($signatureError === '') {
-			if ($partsHelper->sign($report, $user, $partCode, $partRole, $user->getFullName($langs)) > 0
+			$partSaved = $partsHelper->sign($report, $user, $partCode, $partRole, $user->getFullName($langs)) > 0;
+			$assignmentFailed = $partSaved && PowerPlantPVReport::assignInterventionActor($intervention, $user, $partRole) < 0;
+			if ($partSaved && !$assignmentFailed
 				&& $report->recordLifecycleEvent($intervention, $user, 'signed', $partCode) >= 0
 				&& $db->commit() > 0) {
 				setEventMessages($langs->trans('PowerPlantPVSignatureRecorded'), null, 'mesgs');
@@ -285,7 +286,7 @@ if (($action === 'prepare_part_signature' || $action === 'sign_part') && $isPart
 				exit;
 			}
 			dol_delete_file($signaturePath, 1, 1, 1, null, false, 0);
-			$signatureError = $langs->trans('PowerPlantPVSignatureDrawingFailed');
+			$signatureError = $langs->trans($assignmentFailed ? 'PowerPlantPVInterventionActorFailed' : 'PowerPlantPVSignatureDrawingFailed');
 		}
 		$db->rollback();
 		if ($partCode === PowerPlantPVReportParts::FINAL_CODE) {
@@ -320,7 +321,7 @@ if ($action === 'prepare_signature' || $action === 'save_signature') {
 			header('Location: '.$_SERVER['PHP_SELF'].'?id='.(int) $id.'#powerplantpv-report-signatures');
 			exit;
 		}
-		setEventMessages($langs->trans('PowerPlantPVSignatureDrawingFailed'), null, 'errors');
+		setEventMessages($langs->trans($report->error === 'PowerPlantPVInterventionActorFailed' ? $report->error : 'PowerPlantPVSignatureDrawingFailed'), null, 'errors');
 	}
 }
 
@@ -434,6 +435,10 @@ if ($action === 'validate_part') {
 		if ($result > 0) {
 			$result = $builder->saveDcMeasureValues((int) $report->id, powerplantpvReportGetSubmittedDcMeasures(), $user, '', $partSectionIds);
 		}
+		if ($result > 0 && PowerPlantPVReport::assignInterventionActor($intervention, $user, 'save') < 0) {
+			$builder->error = 'PowerPlantPVInterventionActorFailed';
+			$result = -1;
+		}
 		$missing = $result > 0 ? powerplantpvReportFindMissingRequiredFields((int) $report->id, $partSectionIds, true) : -1;
 		if (is_array($missing) && !$missing && $report->recordLifecycleEvent($intervention, $user, 'stage_validated', $partToValidate) < 0) {
 			$result = -1;
@@ -543,10 +548,13 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 		$dateValues = powerplantpvReportGetSubmittedDateValues();
 		$dcValues = powerplantpvReportGetSubmittedDcMeasures();
 		$result = 1;
-		$completionTransaction = false;
-		if ($completionPayload) {
-			$completionTransaction = $db->begin() > 0;
-			$state = $completionTransaction ? $report->readInterventionSignatureState($intervention, true) : null;
+		$saveDraft = $action === 'save_draft' || !empty($completionPayload);
+		$draftTransaction = $saveDraft && $db->begin() > 0;
+		if ($saveDraft && !$draftTransaction) {
+			$result = -1;
+			$builder->error = $db->lasterror();
+		} elseif ($completionPayload) {
+			$state = $report->readInterventionSignatureState($intervention, true);
 			if (!$state || PowerPlantPVReport::interventionSignedByThirdParty((int) $state->signed_status)
 				|| !$report->lockUnsignedForEdit(true) || $report->fetchByIntervention($id) <= 0
 				|| (PowerPlantPVReportParts::isPartsReport($report) && $partsHelper->fetchSignatures($report, true) !== array())
@@ -630,12 +638,17 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 				setEventMessages(null, $photoErrors, 'errors');
 			}
 		}
-		if ($completionTransaction) {
-			if ($result >= 0) {
+		if ($draftTransaction) {
+			if ($result >= 0 && $completionPayload) {
 				$result = $builder->recalculateSnapshot($report, $intervention, $user, $manualServiceIds, PowerPlantPVReport::STATUS_DRAFT);
+			}
+			if ($result >= 0 && $action === 'save_draft' && PowerPlantPVReport::assignInterventionActor($intervention, $user, 'save') < 0) {
+				$result = -1;
+				$builder->error = $langs->trans('PowerPlantPVInterventionActorFailed');
 			}
 			if ($result >= 0 && $db->commit() <= 0) {
 				$result = -1;
+				$builder->error = $db->lasterror();
 			}
 			if ($result < 0) {
 				$db->rollback();
@@ -720,6 +733,10 @@ if (($action === 'save_draft' || $action === 'save') && $caneditreport) {
 					if ($result >= 0 && !$report->isSaved() && $report->recordLifecycleEvent($intervention, $user, 'finalized') < 0) {
 						$result = -1;
 						$builder->error = $report->error;
+					}
+					if ($result >= 0 && PowerPlantPVReport::assignInterventionActor($intervention, $user, 'save') < 0) {
+						$result = -1;
+						$builder->error = $langs->trans('PowerPlantPVInterventionActorFailed');
 					}
 					if ($result >= 0 && $db->commit() <= 0) {
 						$result = -1;

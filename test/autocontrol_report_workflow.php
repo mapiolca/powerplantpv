@@ -69,7 +69,8 @@ final class PartWorkflowDatabase extends DoliDBMysqli
 
 	public function query($sql, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
 	{
-		$result = $this->pdo->query($sql);
+		// SQLite serializes the test requests but does not support row locks.
+		$result = $this->pdo->query(str_replace(' FOR UPDATE', '', $sql));
 		return new ArrayIterator($result->columnCount() ? $result->fetchAll(PDO::FETCH_OBJ) : array());
 	}
 
@@ -78,6 +79,11 @@ final class PartWorkflowDatabase extends DoliDBMysqli
 		$row = $resultset->current();
 		$resultset->next();
 		return $row;
+	}
+
+	public function affected_rows($resultset)
+	{
+		return (int) $this->pdo->query('SELECT changes()')->fetchColumn();
 	}
 
 	public function last_insert_id($tab, $fieldid = 'rowid')
@@ -121,10 +127,43 @@ final class PartWorkflowReport extends PowerPlantPVReport
 final class PartWorkflowActor extends User
 {
 	public bool $canManageSigned = false;
+	public bool $canWrite = false;
+	public bool $canSignTechnical = false;
 
 	public function hasRight($module, $permlevel1, $permlevel2 = '')
 	{
+		if ($module === 'ficheinter' && $permlevel1 === 'lire') {
+			return true;
+		}
+		if ($module === 'powerplantpv' && $permlevel1 === 'report') {
+			return $permlevel2 === 'read' || ($permlevel2 === 'write' && $this->canWrite)
+				|| ($permlevel2 === 'sign_technical' && $this->canSignTechnical);
+		}
 		return $this->canManageSigned && array($module, $permlevel1, $permlevel2) === array('powerplantpv', 'attestation', 'manage_signed');
+	}
+}
+
+final class WorkflowIntervention extends Fichinter
+{
+	public array $links = array();
+	public bool $failContact = false;
+	public bool $inactiveType = false;
+
+	public function add_contact($fk_socpeople, $type_contact, $source = 'external', $notrigger = 0)
+	{
+		if ($source !== 'internal' || $this->failContact) {
+			return -1;
+		}
+		if ($this->inactiveType || isset($this->links[$type_contact][$fk_socpeople])) {
+			return 0;
+		}
+		$this->links[$type_contact][$fk_socpeople] = array('id' => $fk_socpeople, 'code' => $type_contact);
+		return 1;
+	}
+
+	public function liste_contact($statusoflink = -1, $source = 'external', $list = 0, $code = '', $status = -1, $arrayoftcids = array())
+	{
+		return $this->links[$code] ?? array();
 	}
 }
 
@@ -167,6 +206,57 @@ $completion = new PowerPlantPVReportPlantCompletion($db);
 $signatureStatuses = PowerPlantPVReport::interventionSignatureStatuses();
 $clientSignature = $signatureStatuses['STATUS_SIGNED_RECEIVER'];
 $conf->global->POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE = 1;
+$fixture = new WorkflowIntervention($db);
+$fixture->id = 8;
+$fixture->entity = 1;
+$worker = clone $actor;
+$manager = clone $actor;
+$manager->id = 22;
+$manager->canSignTechnical = true;
+$check(!$report->canSignInternal($fixture, $worker, 'technician'), 'Read access alone cannot self-assign');
+$worker->canWrite = true;
+$check($report->canSignInternal($fixture, $worker, 'technician') && !$report->canSignInternal($fixture, $worker, 'technical'), 'Editor can sign as technician');
+$check($report->canSignInternal($fixture, $manager, 'technical') && !$fixture->links, 'No hierarchy or contact required, no write on display');
+$fixture->entity = 0;
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'FICHINTER_CREATE') === 1, 'Native v20 creation before entity hydration');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'save') < 0, 'Missing owner rejected outside creation');
+$fixture->entity = 1;
+foreach (array('FICHINTER_CREATE', 'FICHINTER_VALIDATE', 'save') as $operation) {
+	$fixture->links = array();
+	foreach (array($worker, $manager, $manager, $worker) as $person) {
+		$check(PowerPlantPVReport::assignInterventionActor($fixture, $person, $operation) === 1, 'Successful assignment or replay');
+	}
+	$check(array_keys($fixture->links['INTERREPFOLL']) === array(22) && array_keys($fixture->links['INTERVENING']) === array(21), $operation);
+}
+$worker->canWrite = false;
+$check($report->canSignInternal($fixture, $worker, 'technician'), 'Assigned technician retains access');
+$check(!$report->canSignInternal($fixture, $manager, 'technician'), 'Following an intervention does not confer technician rights');
+$fixture->links = array();
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'FICHINTER_CLOSE') === 0 && !$fixture->links, 'No technician on close');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $manager, 'FICHINTER_CLOSE') === 1 && isset($fixture->links['INTERREPFOLL'][22]), 'Manager on close');
+$admin = clone $actor;
+$admin->id = 23;
+$admin->admin = 1;
+$admin->entity = 0;
+$conf->modules['multicompany'] = 1;
+$check($report->canSignInternal($fixture, $admin, 'technical') && $report->canSignInternal($fixture, $admin, 'technician'), 'Global administrator can sign both ways');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $admin, 'save') === 1 && isset($fixture->links['INTERREPFOLL'][23]), 'Global administrator follows by default');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $admin, 'technician') === 1 && isset($fixture->links['INTERVENING'][23]), 'Explicit technician signature wins');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $admin, 'technical') === 1 && count($fixture->links['INTERREPFOLL']) === 2, 'Preserve existing manager');
+$admin->entity = 1;
+$check(!$report->canSignInternal($fixture, $admin, 'technical'), 'Local administrator needs technical permission');
+unset($conf->modules['multicompany']);
+$admin->socid = 5;
+$check(!$report->canSignInternal($fixture, $admin, 'technician') && PowerPlantPVReport::assignInterventionActor($fixture, $admin, 'save') === 0, 'External account excluded');
+$fixture->entity = 2;
+$check(!$report->canSignInternal($fixture, $manager, 'technical'), 'Reject mismatched owner');
+$fixture->entity = 1;
+$fixture->inactiveType = true;
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'FICHINTER_CREATE') === 0, 'Disabled role does not block native creation');
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'save') < 0, 'Disabled role is not a successful assignment');
+$fixture->inactiveType = false;
+$fixture->failContact = true;
+$check(PowerPlantPVReport::assignInterventionActor($fixture, $worker, 'save') < 0, 'Propagate native errors');
 $check(!$completion->isReady($report, $clientSignature), 'Client signature and incomplete stages cannot transfer');
 $db->pdo->beginTransaction();
 foreach (PowerPlantPVReportParts::unsignedParts($parts->fetchSignatures($report)) as $code) {
@@ -244,6 +334,63 @@ try {
 	$check($report->events[1] === array('POWERPLANTPV_REPORT_UPDATE', 'stage_reopened', 'FI-TEST · Partie 1 rouverte')
 		&& $report->events[2][0] === 'POWERPLANTPV_REPORT_CREATE' && $report->events[3][0] === 'POWERPLANTPV_REPORT_UPDATE',
 		'Lifecycle labels identify the report and the stage and use CRUD triggers');
+	// Two stale forms, with two distinct signers and the same report revision.
+	$db->pdo->exec("CREATE TABLE workflow_fichinter (rowid INTEGER, entity INTEGER, signed_status INTEGER, fk_statut INTEGER, last_main_doc TEXT)");
+	$db->pdo->exec("INSERT INTO workflow_fichinter VALUES (8,1,0,1,'FI-TEST.pdf')");
+	$db->pdo->exec("CREATE TABLE workflow_powerplantpv_report (rowid INTEGER, entity INTEGER, fk_fichinter INTEGER, status TEXT,
+		fk_user_technician_sign INTEGER, date_technician_sign TEXT, technician_signer_name TEXT,
+		fk_user_technical_sign INTEGER, date_technical_sign TEXT, technical_signer_name TEXT)");
+	$db->pdo->exec("INSERT INTO workflow_powerplantpv_report (rowid,entity,fk_fichinter,status) VALUES (9,1,8,'saved')");
+	$ordinary = new PowerPlantPVReport($db);
+	$ordinary->id = 9;
+	$ordinary->entity = 1;
+	$ordinary->fk_fichinter = 8;
+	$ordinary->status = PowerPlantPVReport::STATUS_SAVED;
+	$fixture->failContact = false;
+	$fixture->links = array();
+	$fixture->ref = 'FI-TEST';
+	$fixture->status = Fichinter::STATUS_VALIDATED;
+	$worker->canWrite = true;
+	$conf->global->POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE = 1;
+	$worker->canSignTechnical = true;
+	$manager->canWrite = true;
+	$firstForm = clone $report;
+	$firstForm->report_template_code = 'maintenance';
+	$firstForm->status = PowerPlantPVReport::STATUS_SAVED;
+	if (extension_loaded('gd')) {
+		$ink = imagecreatetruecolor(100, 50);
+		ob_start();
+		imagepng($ink);
+		$png = 'data:image/png;base64,'.base64_encode(ob_get_clean());
+		foreach (array('technician', 'technical') as $role) {
+			$check($firstForm->signDrawn($fixture, $worker, $role, 'First', $png) === 1, 'First signature accepted for '.$role);
+			$path = $directory.'/'.$role.'.png';
+			$digest = hash_file('sha256', $path);
+			imagefill($ink, 0, 0, imagecolorallocate($ink, 80, 80, 80));
+			ob_start();
+			imagepng($ink);
+			$otherPng = 'data:image/png;base64,'.base64_encode(ob_get_clean());
+			$check($ordinary->signDrawn($fixture, $manager, $role, 'Second', $otherPng) < 0, 'Stale second signature refused for '.$role);
+			$check(!isset($fixture->links[$role === 'technical' ? 'INTERREPFOLL' : 'INTERVENING'][22])
+				&& hash_file('sha256', $path) === $digest, 'No second contact or changed drawing for '.$role);
+		}
+		$check($ordinary->signAsTechnicalSupervisor($fixture, $manager, 'Second') < 0, 'Legacy approval also refuses a duplicate');
+		$row = $db->pdo->query('SELECT technician_signer_name, technical_signer_name FROM workflow_powerplantpv_report')->fetch(PDO::FETCH_OBJ);
+		$check($row->technician_signer_name === 'First' && $row->technical_signer_name === 'First', 'Both names preserved');
+	}
+	$staleIntervention = clone $fixture;
+	$staleIntervention->signed_status = 0;
+	$receiver = $signatureStatuses['STATUS_SIGNED_RECEIVER_ONLINE'] ?? $clientSignature;
+	$check($db->begin() > 0 && $ordinary->reserveClientSignature($fixture) === 1
+		&& $ordinary->synchronizeInterventionSignature($fixture, $actor, $receiver) === 1 && $db->rollback(), 'Failed signing transaction rolled back');
+	$check($db->begin() > 0 && $ordinary->reserveClientSignature($fixture) === 1
+		&& $ordinary->synchronizeInterventionSignature($fixture, $actor, $receiver) === 1 && $db->commit() > 0, 'First client signature accepted');
+	$check($db->begin() > 0 && $ordinary->reserveClientSignature($staleIntervention) === -2 && $db->rollback(), 'Stale client submission rejected');
+	foreach (array_unique(array($clientSignature, $signatureStatuses['STATUS_SIGNED_RECEIVER_ONLINE'] ?? $clientSignature, $signatureStatuses['STATUS_SIGNED_ALL'])) as $signed) {
+		$staleIntervention->signed_status = 0;
+		$db->pdo->exec('UPDATE workflow_fichinter SET signed_status = '.((int) $signed));
+		$check($db->begin() > 0 && $ordinary->reserveClientSignature($staleIntervention) === -2 && $db->rollback(), 'Receiver status refuses replay');
+	}
 	$schema = file_get_contents($module.'/sql/llx_powerplantpv_report_residential.sql');
 	$check(is_string($schema), 'The residential schema is present');
 	$db->pdo->exec(str_replace(

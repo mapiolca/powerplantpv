@@ -360,8 +360,7 @@ class PowerPlantPVReportParts
 			return $this->isWorksManager($report, $user);
 		}
 		if ($role === 'technical') {
-			return ($user->hasRight('powerplantpv', 'report', 'sign_technical') || !empty($user->admin))
-				&& $report->technicalSignatureEnabled() && $report->isTechnicalSupervisor($intervention, $user);
+			return $report->canSignInternal($intervention, $user, $role);
 		}
 		if ($role === 'business_manager') {
 			return ($user->hasRight('powerplantpv', 'report', 'sign_technical') || !empty($user->admin))
@@ -371,7 +370,7 @@ class PowerPlantPVReportParts
 			return true;
 		}
 
-		return $report->isAssignedTechnician($intervention, $user);
+		return $report->canSignInternal($intervention, $user, $role);
 	}
 
 	/**

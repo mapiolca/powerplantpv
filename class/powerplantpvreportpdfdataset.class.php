@@ -66,13 +66,11 @@ class PowerPlantPVReportPdfDataset
 	{
 		$thirdparty = $this->loadThirdparty($intervention);
 		$project = $this->loadProject($intervention);
-		$internalContacts = $this->loadInternalContacts($intervention, $outputlangs);
 
 		$empty = array(
 			'intervention' => $intervention,
 			'thirdparty' => $thirdparty,
 			'project' => $project,
-			'internal_contacts' => $internalContacts,
 			'report' => null,
 			'report_found' => false,
 			'tree' => array(),
@@ -169,7 +167,6 @@ class PowerPlantPVReportPdfDataset
 			'intervention' => $intervention,
 			'thirdparty' => $thirdparty,
 			'project' => $project,
-			'internal_contacts' => $internalContacts,
 			'report' => $report,
 			'report_found' => true,
 			'tree' => $tree,
@@ -458,58 +455,6 @@ class PowerPlantPVReportPdfDataset
 		$project = new Project($this->db);
 
 		return $project->fetch($projectId) > 0 ? $project : null;
-	}
-
-	/**
-	 * Load native internal contacts linked to the intervention.
-	 *
-	 * @param	CommonObject	$intervention	Intervention object
-	 * @param	Translate		$outputlangs	Output language
-	 * @return	array<int,array<string,string>>	Contacts
-	 */
-	private function loadInternalContacts($intervention, $outputlangs)
-	{
-		$contacts = array();
-		if (!method_exists($intervention, 'liste_contact')) {
-			return $contacts;
-		}
-
-		$rows = $intervention->liste_contact(-1, 'internal');
-		if (!is_array($rows)) {
-			return $contacts;
-		}
-
-		foreach ($rows as $row) {
-			if (!is_array($row)) {
-				continue;
-			}
-			$userId = !empty($row['id']) ? (int) $row['id'] : 0;
-			$fullName = '';
-			$email = '';
-			if ($userId > 0) {
-				$tmpuser = new User($this->db);
-				if ($tmpuser->fetch($userId) > 0) {
-					$fullName = $tmpuser->getFullName($outputlangs);
-					$email = (string) $tmpuser->email;
-				}
-			}
-			if ($fullName === '' && !empty($row['name'])) {
-				$fullName = (string) $row['name'];
-			}
-			if ($fullName === '' && (!empty($row['firstname']) || !empty($row['lastname']))) {
-				$fullName = trim((string) ($row['firstname'] ?? '').' '.(string) ($row['lastname'] ?? ''));
-			}
-			if ($fullName === '') {
-				continue;
-			}
-			$contacts[] = array(
-				'name' => $fullName,
-				'function' => !empty($row['libelle']) ? (string) $row['libelle'] : '',
-				'email' => $email,
-			);
-		}
-
-		return $contacts;
 	}
 
 	/**
