@@ -128,25 +128,95 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 	public $date_technician_sign;
 	public $technician_signer_name;
 
-	/** Check an internal intervention contact against the authenticated signer. */
-	public function isAssignedTechnician(Fichinter $intervention, User $signer): bool
+	/** Only a global administrator can act in either signing role by default. */
+	public static function isGlobalAdministrator(User $actor): bool
 	{
-		if ((int) $signer->id <= 0 || (int) $signer->socid > 0 || (int) $this->fk_fichinter !== (int) $intervention->id
+		return (int) $actor->id > 0 && empty($actor->socid) && !empty($actor->admin)
+			&& (!isModEnabled('multicompany') || (isset($actor->entity) && (string) $actor->entity === '0'));
+	}
+
+	/** Check the actor on the authorized intervention, independently of the hierarchy. */
+	public function canSignInternal(Fichinter $intervention, User $signer, string $role): bool
+	{
+		if ((int) $signer->id <= 0 || !empty($signer->socid) || (int) $intervention->id <= 0
+			|| (int) $this->fk_fichinter !== (int) $intervention->id || (int) $this->entity <= 0
 			|| (int) $this->entity !== (int) $intervention->entity) {
 			return false;
 		}
-		$contacts = $intervention->liste_contact(-1, 'internal');
+		$superadmin = self::isGlobalAdministrator($signer);
+		if (!$superadmin && (!$signer->hasRight('ficheinter', 'lire') || !$signer->hasRight('powerplantpv', 'report', 'read'))) {
+			return false;
+		}
+		if ($role === 'technical') {
+			return empty($this->fk_user_technical_sign) && ($superadmin || $signer->hasRight('powerplantpv', 'report', 'sign_technical'))
+				&& $this->technicalSignatureEnabled();
+		}
+		if ($role !== 'technician' || !empty($this->fk_user_technician_sign)) {
+			return false;
+		}
+		if ($superadmin || $signer->hasRight('powerplantpv', 'report', 'write')) {
+			return true;
+		}
+		// Preserve signing access for an assigned technician without report editing rights.
+		return self::hasActiveContact($intervention, $signer, 'INTERVENING');
+	}
+
+	private static function hasActiveContact(Fichinter $intervention, User $actor, string $code): bool
+	{
+		$contacts = $intervention->liste_contact(4, 'internal', 0, $code);
 		if (!is_array($contacts)) {
 			return false;
 		}
 		foreach ($contacts as $contact) {
-			if ((int) ($contact['id'] ?? 0) === (int) $signer->id
-				&& in_array($contact['code'] ?? '', array('INTERVENING', 'INTERREPFOLL'), true)) {
+			if ((int) ($contact['id'] ?? 0) === (int) $actor->id && ($contact['code'] ?? '') === $code) {
 				return true;
 			}
 		}
-
 		return false;
+	}
+
+	/**
+	 * Add the authenticated actor to the authorized intervention in the caller's transaction.
+	 * An explicit signature takes precedence over the actor's usual role.
+	 * @return int 1 on success, 0 when not applicable, -1 on failure
+	 */
+	public static function assignInterventionActor(Fichinter $intervention, User $actor, string $operation): int
+	{
+		if ((int) $actor->id <= 0 || !empty($actor->socid)) {
+			return 0;
+		}
+		// Fichinter::create() in v20 inserts the active entity without setting it on the trigger object.
+		if ((int) $intervention->id <= 0 || ($operation !== 'FICHINTER_CREATE' && (int) $intervention->entity <= 0)) {
+			return -1;
+		}
+		if ($operation === 'technician' || $operation === 'technical') {
+			$technical = $operation === 'technical';
+		} elseif (in_array($operation, array('save', 'FICHINTER_CREATE', 'FICHINTER_VALIDATE', 'FICHINTER_CLOSE'), true)) {
+			$technical = self::isGlobalAdministrator($actor) || $actor->hasRight('powerplantpv', 'report', 'sign_technical');
+			if (!$technical && $operation === 'FICHINTER_CLOSE') {
+				return 0;
+			}
+		} else {
+			return 0;
+		}
+		$code = $technical ? 'INTERREPFOLL' : 'INTERVENING';
+		$result = $intervention->add_contact((int) $actor->id, $code, 'internal');
+		if ($result === 0) {
+			// Core returns zero both for a duplicate and for an unavailable dictionary entry.
+			if (self::hasActiveContact($intervention, $actor, $code)) {
+				return 1;
+			}
+			// A disabled contact type must not prevent a native intervention operation.
+			if (str_starts_with($operation, 'FICHINTER_')) {
+				dol_syslog(__METHOD__.' unavailable contact type '.$code.' for intervention '.((int) $intervention->id), LOG_WARNING);
+				return 0;
+			}
+		}
+		if ($result <= 0) {
+			dol_syslog(__METHOD__.' '.$code.' assignment failed for intervention '.((int) $intervention->id), LOG_ERR);
+			return -1;
+		}
+		return 1;
 	}
 
 	/**
@@ -262,6 +332,32 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 			|| $status === ($statuses['STATUS_SIGNED_RECEIVER_ONLINE'] ?? -1);
 	}
 
+	/**
+	 * Reserve the client slot inside the PDF transaction, even for an already open public link.
+	 * @return int 1 reserved, 0 outside finalized reports, -2 already signed, -1 database failure
+	 */
+	public function reserveClientSignature(Fichinter $intervention): int
+	{
+		$state = $this->readInterventionSignatureState($intervention, true);
+		if (!$state) {
+			return -1;
+		}
+		$sql = "SELECT rowid FROM ".$this->db->prefix().$this->table_element;
+		$sql .= " WHERE fk_fichinter = ".((int) $intervention->id)." AND entity = ".((int) $intervention->entity);
+		$sql .= " AND status = '".self::STATUS_SAVED."'".$this->db->plimit(1)." FOR UPDATE";
+		$result = $this->db->query($sql);
+		if (!$result) {
+			return -1;
+		}
+		$row = $this->db->fetch_object($result);
+		$this->db->free($result);
+		if (!is_object($row)) {
+			return 0;
+		}
+		$intervention->signed_status = (int) $state->signed_status;
+		return self::interventionSignedByThirdParty((int) $state->signed_status) ? -2 : 1;
+	}
+
 	/** Store the drawing and signer on the same finalized report revision. */
 	public function signDrawn(Fichinter $intervention, User $signer, string $role, string $name, string $drawing): int
 	{
@@ -269,11 +365,7 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 		if (!$this->isSaved() || !in_array($role, powerplantpvReportSignatureRoles(), true)) {
 			return -1;
 		}
-		if ($role === 'technician' && !$this->isAssignedTechnician($intervention, $signer)) {
-			return -1;
-		}
-		if ($role === 'technical' && (!($signer->hasRight('powerplantpv', 'report', 'sign_technical') || !empty($signer->admin))
-			|| !$this->technicalSignatureEnabled() || !$this->isTechnicalSupervisor($intervention, $signer))) {
+		if (!$this->canSignInternal($intervention, $signer, $role)) {
 			return -1;
 		}
 
@@ -302,6 +394,11 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 			return -1;
 		}
 		$path = powerplantpvReportSignaturePath((int) $this->entity, (int) $this->id, $role, true);
+		if (self::assignInterventionActor($intervention, $signer, $role) < 0) {
+			$this->error = 'PowerPlantPVInterventionActorFailed';
+			$this->db->rollback();
+			return -1;
+		}
 		if (!powerplantpvReportSignatureStore($drawing, $path)) {
 			$this->db->rollback();
 			return -1;
@@ -328,49 +425,15 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 		return (int) dolibarr_get_const($this->db, 'POWERPLANTPV_REPORT_PDF_TECHNICAL_SERVICE_SIGNATURE', (int) $this->entity) > 0;
 	}
 
-	/**
-	 * Check the direct supervisor of an assigned internal technician.
-	 * @param Fichinter $intervention Authorized intervention with native contacts
-	 * @param User $signer Authenticated internal user
-	 */
-	public function isTechnicalSupervisor($intervention, User $signer): bool
-	{
-		if ((int) $signer->socid > 0 || (int) $signer->id <= 0 || (int) $this->fk_fichinter !== (int) $intervention->id
-			|| (int) $this->entity !== (int) $intervention->entity) {
-			return false;
-		}
-		$contacts = $intervention->liste_contact(-1, 'internal');
-		if (!is_array($contacts)) {
-			return false;
-		}
-		$technicians = array_filter($contacts, static function ($contact) {
-			return ($contact['code'] ?? '') === 'INTERVENING';
-		});
-		if (!$technicians) {
-			// Standard Dolibarr installations use the internal intervention manager role for the technician.
-			$technicians = array_filter($contacts, static function ($contact) {
-				return ($contact['code'] ?? '') === 'INTERREPFOLL';
-			});
-		}
-		foreach ($technicians as $contact) {
-			$technicianId = (int) ($contact['id'] ?? 0);
-			if ($technicianId <= 0 || $technicianId === (int) $signer->id) {
-				continue;
-			}
-			$technician = new User($this->db);
-			if ($technician->fetch($technicianId) > 0 && (int) $technician->socid === 0 && (int) $technician->fk_user === (int) $signer->id) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	/** Record the signer's identity and date once for this finalized snapshot. */
 	public function signAsTechnicalSupervisor($intervention, User $signer, string $signerName): int
 	{
-		if (!($signer->hasRight('powerplantpv', 'report', 'sign_technical') || !empty($signer->admin))
-			|| !$this->isSaved() || !$this->technicalSignatureEnabled() || !$this->isTechnicalSupervisor($intervention, $signer)) {
+		if (!$this->isSaved() || !$this->canSignInternal($intervention, $signer, 'technical') || $this->db->begin() <= 0) {
+			return -1;
+		}
+		$state = $this->readInterventionSignatureState($intervention, true);
+		if (!$state || (int) $state->fk_statut !== Fichinter::STATUS_VALIDATED) {
+			$this->db->rollback();
 			return -1;
 		}
 		$id = (int) $this->id;
@@ -383,7 +446,12 @@ class PowerPlantPVReport extends PowerPlantPVReportGeneratedBase
 		$sql .= " AND status = '".self::STATUS_SAVED."' AND fk_user_technical_sign IS NULL";
 		$result = $this->db->query($sql);
 
-		return $result && (int) $this->db->affected_rows($result) === 1 ? 1 : -1;
+		if (!$result || (int) $this->db->affected_rows($result) !== 1
+			|| self::assignInterventionActor($intervention, $signer, 'technical') < 0 || $this->db->commit() <= 0) {
+			$this->db->rollback();
+			return -1;
+		}
+		return 1;
 	}
 
 	/** Check the technical signature under a database lock within a report edit transaction. */

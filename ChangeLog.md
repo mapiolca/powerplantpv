@@ -1,5 +1,12 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.12.2 — En préparation
+
+- Une seule signature par rôle sur chaque rapport finalisé, y compris si le lien client est soumis plusieurs fois.
+- Signature technique indépendante de la hiérarchie. Les deux rôles de signature sont accessibles au superadministrateur. Chaque case du PDF reprend uniquement son signataire et sa date de signature.
+- Affectation automatique des contacts internes lors de la création, validation ou clôture d’une intervention et lors de l’enregistrement, de la finalisation ou de la signature du rapport. Les contacts existants sont conservés.
+- Vérifier les types de contacts internes `INTERVENING` et `INTERREPFOLL` dans les dictionnaires Dolibarr. Aucune migration des rapports existants.
+
 ## 1.12.1 — 2026-12-16
 
 - Sur les attestations de bridage statique et dynamique, la puissance installée du dossier Enedis est prioritaire. À défaut, le calcul utilise les puissances nominales jusqu’à 36 kVA inclus. Au-delà, il additionne les minima par onduleur avant arrondi supérieur. Sans répartition complète, le PDF indique une estimation haute. Une infobulle explique le calcul et ses limites.

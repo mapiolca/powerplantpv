@@ -1123,15 +1123,13 @@ trait PowerPlantPVReportVisualPdf
 				elseif (!$isCustomer && $technicianField === null && (strpos($code, 'TECHNICIAN_') === 0 || strpos($code, 'TECH_') === 0)) { $technicianField = $field; }
 			}
 		}
-		$names = array();
-		foreach (($dataset['internal_contacts'] ?? array()) as $contact) { if (is_array($contact) && !empty($contact['name'])) { $names[] = (string) $contact['name']; } }
 		$date = $this->getInterventionDate($object); $date = !empty($date) ? dol_print_date($date, 'day', 'tzuser', $langs) : '';
 		$technicianImage = $this->visualSignatureImage($technicianField, $dataset);
 		$customerImage = $this->visualSignatureImage($customerField, $dataset);
 		$customerName = is_object($customerField) ? trim(dol_string_nohtmltag(PowerPlantPVReportPdfDataset::formatFieldValue($customerField, $langs))) : '';
 		$report = $dataset['report'] ?? null;
-		$technicianName = implode(', ', array_unique($names));
-		$technicianDate = $names || $technicianImage !== '' ? $date : '';
+		$technicianName = '';
+		$technicianDate = '';
 		if (!empty($report->fk_user_technician_sign)) {
 			$technicianName = (string) $report->technician_signer_name;
 			$technicianDate = dol_print_date($report->date_technician_sign, 'day', 'tzuser', $langs);
@@ -1146,7 +1144,7 @@ trait PowerPlantPVReportVisualPdf
 			$technicalDate = $technicalSigned ? dol_print_date($report->date_technical_sign, 'day', 'tzuser', $langs) : '';
 			$technicalImage = $technicalSigned ? powerplantpvReportSignaturePath((int) ($report->entity ?? 0), (int) ($report->id ?? 0), 'technical') : '';
 			$technicalImage = is_file($technicalImage) ? $technicalImage : '';
-			$cards[] = array($langs->transnoentities('PowerPlantPVVisualTechnicalServiceSignature'), (string) ($report->technical_signer_name ?? ''), $technicalDate, $technicalImage, $technicalSigned && $technicalImage === '');
+			$cards[] = array($langs->transnoentities('PowerPlantPVVisualTechnicalServiceSignature'), $technicalSigned ? (string) $report->technical_signer_name : '', $technicalDate, $technicalImage, $technicalSigned && $technicalImage === '');
 		}
 		$cards[] = array($langs->transnoentities('PowerPlantPVVisualCustomerSignature'), $customerName, $customerImage !== '' ? $date : '', $customerImage);
 

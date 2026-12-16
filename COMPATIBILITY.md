@@ -6,6 +6,10 @@ Copyright (C) 2026  Pierre Ardoin <developpeur@lesmetiersdubatiment.fr>
 
 Dolibarr v20.0.
 
+## Contacts et signatures (1.12.2)
+
+Dolibarr 20 à 25 fournit `Fichinter::add_contact()` et `liste_contact()`. Le type `INTERVENING` est inactif dans le dictionnaire initial de la 24.0.4. Le module respecte le paramétrage existant. Si le type attendu est indisponible, l’opération native sur l’intervention continue avec un avertissement dans le journal. L’enregistrement et la signature du rapport signalent l’échec d’affectation.
+
 ## Libellés sous les références (1.12.1)
 
 Les listes des centrales et des maintenances conservent leur présentation en v20 à v23.

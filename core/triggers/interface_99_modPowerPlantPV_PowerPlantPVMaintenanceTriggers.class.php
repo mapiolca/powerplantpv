@@ -61,6 +61,14 @@ class InterfacePowerPlantPVMaintenanceTriggers extends DolibarrTriggers
 			return 0;
 		}
 
+		if ($object instanceof Fichinter && in_array($action, array('FICHINTER_CREATE', 'FICHINTER_VALIDATE', 'FICHINTER_CLOSE'), true)) {
+			dol_include_once('/powerplantpv/class/powerplantpvreport.class.php');
+			if (PowerPlantPVReport::assignInterventionActor($object, $user, $action) < 0) {
+				$this->error = 'PowerPlantPVInterventionActorFailed';
+				return -1;
+			}
+		}
+
 		if (($action === 'FICHINTER_CREATE' || $action === 'FICHINTER_MODIFY') && $object instanceof Fichinter) {
 			dol_include_once('/powerplantpv/class/powerplantpvinterventionnature.class.php');
 			$nature = new PowerPlantPVInterventionNature($this->db);
