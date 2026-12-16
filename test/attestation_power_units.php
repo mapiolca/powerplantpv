@@ -52,6 +52,8 @@ final class AttestationPowerUnitsDatabase
 	public array $products = array();
 	/** @var list<object> */
 	public array $compositionRows = array();
+	/** @var list<object>|false */
+	public $strings = array();
 	public bool $failProductQuery = false;
 	public ?float $savedInstalledPower = null;
 
@@ -63,6 +65,14 @@ final class AttestationPowerUnitsDatabase
 	/** @return ArrayIterator<int,object>|false */
 	public function query(string $sql)
 	{
+		if (strpos($sql, 'SELECT s.fk_inverter,') === 0) {
+			foreach (array('s.fk_powerplant = 42', 's.entity = 1', 's.is_connected = 1', 'panel.pmax', 's.module_power') as $filter) {
+				if (!str_contains($sql, $filter)) {
+					throw new RuntimeException('Missing string scope or power: '.$filter);
+				}
+			}
+			return $this->strings === false ? false : new ArrayIterator($this->strings);
+		}
 		if (strpos($sql, 'SHOW COLUMNS') === 0) {
 			return new ArrayIterator(array());
 		}
@@ -122,6 +132,12 @@ final class AttestationPowerUnitsDatabase
 }
 
 $db = new AttestationPowerUnitsDatabase();
+$user = new class {
+	public int $id = 1;
+	public int $socid = 0;
+	public bool $read = true;
+	public function hasRight(string ...$keys): bool { return $this->read; }
+};
 require_once dirname(__DIR__).'/lib/powerplantpv_attestation.lib.php';
 require_once dirname(__DIR__).'/lib/powerplantpv_powerplant.lib.php';
 foreach (array('bridage_dynamique', 'bridage_statique', 'reglage_max_freq') as $model) {
@@ -296,12 +312,15 @@ foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
 	foreach (array(
 		'panel-limited at exactly 36 kVA' => array(36.75, 36, $incidentLines, 230.0, null, null, price(36.75).' kVA'),
 		'nominal limits production below 36 kVA' => array(35.0, 30, array($first, $second, $rogowski), 30.500125, null, null, price(25.45).' kVA'),
-		'just over 36 kVA must use dossier' => array(35.0, 36.01, array($first, $second), 30.500125, null, null, $notProvided),
+		'just over 36 uses rounded maximum total' => array(35.0, 36.01, array($first, $second), 30.500125, null, null, price(31).' kW', 'AttestationCurtailmentEstimatedPower'),
+		'panel-limited estimate' => array(221.84, 150, $incidentLines, 230.0, null, null, price(222).' kW', 'AttestationCurtailmentEstimatedPower'),
+		'missing inverter power above 36' => array(90, 45, array($first, $noActivePower), null, null, null, $notProvided),
+		'single inverter nominal fallback' => array(90, 45, array(equipmentFixture(null, '42000', null)), 42.0, null, 'kVA', price(42).' kVA', 'AttestationCurtailmentCalculatedPower'),
 		'large BT dossier overrides live totals' => array(90.0, 45, $unevenInverters, 90.0, 50, 'kVA', price(50).' kVA'),
 		'HTA dossier unit preserved' => array(221.84, 150, $incidentLines, 230.0, 199, 'kW', price(199).' kW'),
 		'export limit cannot select regime' => array(9.0, null, $incidentLines, 230.0, null, null, $notProvided),
 		'missing Pmax unit is not inferred' => array(9.0, 30, $incidentLines, 230.0, 50, null, $notProvided),
-		'unit without dossier value not used' => array(9.0, 30, $incidentLines, 230.0, null, 'kVA', $notProvided),
+		'BT unit alone allows calculation' => array(9.0, 30, $incidentLines, 230.0, null, 'kVA', price(9).' kVA'),
 		'wrong dossier unit omitted' => array(9.0, 30, $incidentLines, 230.0, 50, 'kWc', $notProvided),
 		'zero is not complete nominal data' => array(9.0, 30, array($zeroNominalPower), 0.0, null, null, $notProvided),
 		'missing plant power' => array(null, 30, $incidentLines, 230.0, null, null, $notProvided),
@@ -317,9 +336,36 @@ foreach (array('bridage_dynamique', 'bridage_statique') as $model) {
 		checkValue(array(
 			array('AttestationCurtailmentPeakPower', $case[0] === null ? $notProvided : price($case[0]).' kWc'),
 			array('AttestationCurtailmentMaxInverterPower', $case[3] === null ? $notProvided : price($case[3]).' kW'),
-			array('AttestationCurtailmentDeclaredPower', $case[6]),
+			array($case[7] ?? 'AttestationCurtailmentDeclaredPower', $case[6]),
 		), $powerRows->invoke($pdfModel, $casePlant, $attestation, $langs), $model.' '.$label);
 	}
+	$plant = (object) array('id' => 42, 'entity' => 1, 'installed_power' => 90, 'connection_contract_power' => 50);
+	$unevenInverters[0]->fk_powerplant_line = 11;
+	$unevenInverters[1]->fk_powerplant_line = 12;
+	$attestation = (object) array('fk_powerplant' => 42, 'lines' => $unevenInverters, 'declared_installed_power_unit' => 'kVA');
+	$a = (object) array('fk_inverter' => 11, 'module_count' => 100, 'module_power' => 600);
+	$b = (object) array('fk_inverter' => 12, 'module_count' => 30, 'module_power' => 500);
+	foreach (array(
+		'complete, multiple strings' => array(array($a, $b, $b), 'Calculated', price(70).' kVA'),
+		'unbalanced total' => array(array($a, $b), 'Estimated', price(90).' kVA'),
+		'absent' => array(array(), 'Estimated', price(90).' kVA'),
+		'read error' => array(false, 'Declared', $notProvided),
+	) as $label => [$strings, $kind, $value]) {
+		$db->strings = $strings;
+		$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+		checkValue(array('AttestationCurtailment'.$kind.'Power', $value), $rows[2], $model.' '.$label);
+	}
+	$db->strings = array($a, $b, $b);
+	$user->read = false;
+	$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+	checkValue(array('AttestationCurtailmentEstimatedPower', price(90).' kVA'), $rows[2], $model.' no access to wiring');
+	$user->read = true;
+	$attestation->declared_installed_power_unit = 'kW';
+	$a->module_power = 598;
+	$b->module_power = 503.33333333;
+	$rows = $powerRows->invoke($pdfModel, $plant, $attestation, $langs);
+	checkValue(array('AttestationCurtailmentCalculatedPower', price(71).' kW'), $rows[2], $model.' HTA rounded after summing');
+	$db->strings = array();
 }
 
 foreach ($failures as $failure) {

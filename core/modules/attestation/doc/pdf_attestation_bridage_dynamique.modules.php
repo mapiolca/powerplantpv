@@ -431,9 +431,10 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 		$peakPower = $this->getPowerPlantValue($powerplant, 'installed_power');
 		$inverterPower = $this->getInverterPower($object, 'max_power_kw');
 		$declaredPower = '';
+		$powerLabel = 'AttestationCurtailmentDeclaredPower';
 		$dossierPower = $object->declared_installed_power ?? null;
 		$dossierUnit = $object->declared_installed_power_unit ?? null;
-		if (($dossierPower !== null && $dossierPower !== '') || ($dossierUnit !== null && $dossierUnit !== '')) {
+		if ($dossierPower !== null && $dossierPower !== '') {
 			// Copy the actual dossier value without converting units or rounding it again.
 			if (is_numeric($dossierPower) && (float) $dossierPower > 0 && in_array($dossierUnit, array('kVA', 'kW'), true)) {
 				$declaredPower = $this->formatPower($dossierPower, $dossierUnit);
@@ -442,21 +443,106 @@ class pdf_attestation_bridage_dynamique extends pdf_attestation_base
 			// Enedis-FOR-RAC_22E: distinguish contractual injection power from the editable export limit.
 			$connectionPower = $this->getPowerPlantValue($powerplant, 'connection_contract_power');
 			if (is_numeric($connectionPower) && (float) $connectionPower > 0 && (float) $connectionPower <= 36
+				&& in_array($dossierUnit, array(null, '', 'kVA'), true)
 				&& is_numeric($peakPower) && (float) $peakPower > 0) {
 				$nominalPower = $this->getInverterPower($object, 'nominal_power_kw');
 				if ($nominalPower !== '' && $nominalPower > 0) {
 					$declaredPower = $this->formatPower(min((float) $peakPower, $nominalPower), 'kVA');
 				}
+			} elseif (is_numeric($connectionPower) && (float) $connectionPower > 36
+				&& is_object($powerplant) && is_numeric($peakPower) && (float) $peakPower > 0
+				&& $inverterPower !== '' && $inverterPower > 0
+				&& in_array($dossierUnit, array(null, '', 'kVA', 'kW'), true)) {
+				$installed = $this->largePlantPower($powerplant, $object, (float) $peakPower, $inverterPower);
+				if ($installed !== null) {
+					// Enedis-MOP-RES_089E §3.4: round the sum once, ignoring binary noise (8 decimals in W).
+					$powerLabel = $installed['label'];
+					$declaredPower = $this->formatPower(ceil(round($installed['power'], 11)), $dossierUnit ?: 'kW');
+				}
 			}
-			// Above 36 kVA Enedis-MOP-RES_089E requires module allocation by inverter, which
-			// the material list does not record. Missing or unknown dossier data stays blank.
 		}
 
 		return array(
 			array('AttestationCurtailmentPeakPower', $this->valueOrNotProvided($this->formatPower($peakPower, 'kWc'), $outputlangs)),
 			array('AttestationCurtailmentMaxInverterPower', $this->valueOrNotProvided($this->formatPower($inverterPower, 'kW'), $outputlangs)),
-			array('AttestationCurtailmentDeclaredPower', $this->valueOrNotProvided($declaredPower, $outputlangs)),
+			array($powerLabel, $this->valueOrNotProvided($declaredPower, $outputlangs)),
 		);
+	}
+
+	/**
+	 * Use connected strings only when they account for the whole array and every inverter.
+	 * The minimum of totals is an upper bound, not a declaration. A failed read is not missing wiring.
+	 *
+	 * @param PowerPlant $plant
+	 * @param PowerPlantPVAttestation $object
+	 * @return array{label:string,power:float}|null
+	 */
+	private function largePlantPower($plant, $object, float $peak, float $maximum): ?array
+	{
+		global $db, $user;
+
+		$estimate = array('label' => 'AttestationCurtailmentEstimatedPower', 'power' => min($peak, $maximum));
+		$limits = array();
+		$count = 0;
+		foreach ($object->lines as $line) {
+			$equipment = powerplantpvAttestationResolveEquipmentLine($line);
+			if ($equipment['equipment_type'] !== 'INVERTER') {
+				continue;
+			}
+			if (!is_numeric($equipment['max_power_kw']) || (float) $equipment['max_power_kw'] <= 0) {
+				return null;
+			}
+			$count++;
+			$limits[(int) $line->fk_powerplant_line] = (float) $equipment['max_power_kw'];
+		}
+		if ($count === 1) {
+			return array('label' => 'AttestationCurtailmentCalculatedPower', 'power' => min($peak, $maximum));
+		}
+		// A shared composition line cannot identify each physical inverter.
+		if (count($limits) !== $count || isset($limits[0])) {
+			return $estimate;
+		}
+
+		$plantId = (int) $plant->id;
+		$entity = (int) $plant->entity;
+		if ($plantId <= 0 || $plantId !== (int) $object->fk_powerplant || $entity <= 0) {
+			return null;
+		}
+		if (!is_object($user) || !$user->hasRight('powerplantpv', 'powerplant', 'read')) {
+			return $estimate;
+		}
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+		if (!checkUserAccessToObject($user, array('powerplantpv'), $plant, 'powerplantpv_powerplant&powerplant', '', 'fk_soc')) {
+			return $estimate;
+		}
+		$sql = "SELECT s.fk_inverter, s.module_count, CASE WHEN s.fk_product IS NOT NULL THEN panel.pmax ELSE s.module_power END AS module_power";
+		$sql .= " FROM ".$db->prefix()."powerplantpv_equipment_string s";
+		$sql .= " LEFT JOIN ".$db->prefix()."product p ON p.rowid = s.fk_product AND p.entity IN (".$db->sanitize(getEntity('product')).")";
+		$sql .= " LEFT JOIN ".$db->prefix()."powerplantpv_product_pvpanel panel ON panel.fk_product = p.rowid AND panel.entity = p.entity";
+		$sql .= " WHERE s.fk_powerplant = ".$plantId." AND s.entity = ".$entity." AND s.is_connected = 1";
+		$sql .= " AND s.entity IN (".$db->sanitize(getEntity('powerplant')).")";
+		$result = $db->query($sql);
+		if (!$result) {
+			return null;
+		}
+		$peaks = array();
+		while (is_object($row = $db->fetch_object($result))) {
+			$id = (int) $row->fk_inverter;
+			if (!isset($limits[$id]) || (int) $row->module_count <= 0 || (float) $row->module_power <= 0) {
+				$db->free($result);
+				return $estimate;
+			}
+			$peaks[$id] = ($peaks[$id] ?? 0.0) + (int) $row->module_count * (float) $row->module_power / 1000;
+		}
+		$db->free($result);
+		if (count($peaks) !== count($limits) || round(array_sum($peaks), 8) !== round($peak, 8)) {
+			return $estimate;
+		}
+		$total = 0.0;
+		foreach ($peaks as $id => $power) {
+			$total += min($power, $limits[$id]);
+		}
+		return array('label' => 'AttestationCurtailmentCalculatedPower', 'power' => $total);
 	}
 
 	/**
