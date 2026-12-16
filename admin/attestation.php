@@ -383,20 +383,16 @@ if ($action == 'save') {
 				$tmpobject->{$field} = 1;
 			}
 		}
-		if ($module->write_file($tmpobject, $langs) > 0) {
-			$documentfile = powerplantpvAttestationGetDocumentRelativePath($tmpobject).'/'.dol_sanitizeFileName($tmpobject->ref).'.pdf';
-			if (!empty($module->result['fullpath'])) {
-				$documentroot = str_replace('\\', '/', powerplantpvAttestationGetDocumentRootDir($tmpobject->entity));
-				$generatedfile = str_replace('\\', '/', $module->result['fullpath']);
-				if (strpos($generatedfile, $documentroot.'/') === 0) {
-					$documentfile = substr($generatedfile, dol_strlen($documentroot) + 1);
-				}
-			}
-			header('Location: '.DOL_URL_ROOT.'/document.php?modulepart=powerplantpv&entity='.(int) $tmpobject->entity.'&file='.urlencode($documentfile));
+		if (!($module instanceof pdf_attestation_base)) {
+			setEventMessages($langs->trans('ErrorModuleNotFound'), null, 'errors');
+		} else {
+			$content = $module->renderSpecimen($tmpobject, $langs);
+			header('Content-Type: application/pdf');
+			header('Content-Disposition: inline; filename="SPECIMEN.pdf"');
+			header('Cache-Control: private, no-store');
+			print $content;
 			exit;
 		}
-		setEventMessages($module->error, null, 'errors');
-		dol_syslog($module->error, LOG_ERR);
 	}
 } elseif ($action == 'delete_stamp') {
 	if (function_exists('checkToken') && !checkToken()) {

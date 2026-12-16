@@ -39,15 +39,10 @@
 .page-maintenance-intervention-report .powerplantpv-section-identity { display: block; }
 .page-maintenance-intervention-report .powerplantpv-section-required { justify-self: end; white-space: nowrap; }
 .page-maintenance-intervention-report [data-connection-condition][hidden] { display: none; }
-.page-maintenance-intervention-report .powerplantpv-conformity-radios { display: flex; flex-wrap: wrap; align-items: center; gap: .25em .5em; }
+.page-maintenance-intervention-report .powerplantpv-conformity-radios { display: flex; flex-wrap: nowrap; align-items: center; gap: .25em .5em; }
 .page-maintenance-intervention-report .powerplantpv-conformity-radios label { display: inline-flex; align-items: center; white-space: nowrap; margin: 0; cursor: pointer; }
 .page-maintenance-intervention-report .powerplantpv-conformity-radios input[type="radio"] { flex: none; margin: 0 .2em 0 0; }
 .page-maintenance-intervention-report .powerplantpv-dc-switch > .powerplantpv-conformity-radios { grid-column: 2; min-width: 0; }
-@media (max-width: 767px) {
-	.page-maintenance-intervention-report .powerplantpv-conformity-radios { display: flex; flex-wrap: wrap; align-items: center; gap: .25em .5em; }
-	.page-maintenance-intervention-report .powerplantpv-conformity-radios label { display: inline-flex; align-items: center; white-space: nowrap; }
-	.page-maintenance-intervention-report .powerplantpv-conformity-radios input[type="radio"] { flex: none; margin: 0 .2em 0 0; }
-}
 
 .page-maintenance-intervention-report .powerplantpv-report-fields {
 	display: grid;
@@ -385,7 +380,7 @@
 	border-left: 3px solid var(--colorbackhmenu1, var(--colortexttitle, currentColor));
 }
 
-.page-maintenance-intervention-report .powerplantpv-dc-card :is(label, .powerplantpv-dc-switch) {
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > :is(label, .powerplantpv-dc-switch) {
 	display: grid;
 	grid-template-columns: minmax(118px, 34%) minmax(0, 1fr);
 	align-items: center;
@@ -395,11 +390,11 @@
 	overflow-wrap: break-word;
 }
 
-.page-maintenance-intervention-report .powerplantpv-dc-card label > .powerplantpv-report-control,
-.page-maintenance-intervention-report .powerplantpv-dc-card label > input,
-.page-maintenance-intervention-report .powerplantpv-dc-card label > select,
-.page-maintenance-intervention-report .powerplantpv-dc-card label > .select2-container,
-.page-maintenance-intervention-report .powerplantpv-dc-card label > .powerplantpv-control-with-unit {
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > label > .powerplantpv-report-control,
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > label > input,
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > label > select,
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > label > .select2-container,
+.page-maintenance-intervention-report .powerplantpv-dc-card-body > label > .powerplantpv-control-with-unit {
 	grid-column: 2;
 	min-width: 0;
 }
@@ -452,7 +447,7 @@
 	}
 
 	.page-maintenance-intervention-report .powerplantpv-report-field-inline,
-	.page-maintenance-intervention-report .powerplantpv-dc-card :is(label, .powerplantpv-dc-switch) {
+	.page-maintenance-intervention-report .powerplantpv-dc-card-body > :is(label, .powerplantpv-dc-switch) {
 		grid-template-columns: minmax(96px, 42%) minmax(0, 1fr);
 		column-gap: 8px;
 	}

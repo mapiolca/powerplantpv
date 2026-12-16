@@ -108,16 +108,11 @@ abstract class pdf_attestation_base extends ModelePDFAttestation
 	 */
 	public function write_file($object, $outputlangs, $srctemplatepath = '', $hidedetails = 0, $hidedesc = 0, $hideref = 0)
 	{
-		global $conf, $langs, $user;
+		global $langs;
 
 		if (!is_object($outputlangs)) {
 			$outputlangs = $langs;
 		}
-		if (getDolGlobalInt('MAIN_USE_FPDF')) {
-			$outputlangs->charset_output = 'ISO-8859-1';
-		}
-		$outputlangs->loadLangs(array('main', 'companies', 'powerplantpv@powerplantpv'));
-
 		if (empty($object->ref)) {
 			$this->error = $outputlangs->transnoentities('ErrorUnknown');
 			return -1;
@@ -125,8 +120,6 @@ abstract class pdf_attestation_base extends ModelePDFAttestation
 		if (method_exists($object, 'fetchEquipmentLines')) {
 			$object->fetchEquipmentLines();
 		}
-		$this->currentObject = $object;
-		$this->currentOutputLangs = $outputlangs;
 
 		$dir = powerplantpvAttestationGetDocumentUploadDir($object);
 		if (!file_exists($dir) && dol_mkdir($dir) < 0) {
@@ -135,6 +128,45 @@ abstract class pdf_attestation_base extends ModelePDFAttestation
 		}
 
 		$file = $dir.'/'.dol_sanitizeFileName($object->ref).'.pdf';
+		$pdf = $this->buildPdf($object, $outputlangs);
+		$pdf->Output($file, 'F');
+		if (!empty($this->update_main_doc_field)) {
+			$this->updateLastMainDoc($object, $file);
+		}
+
+		$this->result = array('fullpath' => $file);
+
+		return 1;
+	}
+
+	/**
+	 * Render sample data without touching the document store or last_main_doc.
+	 *
+	 * @param PowerPlantPVAttestation $object Sample attestation
+	 * @param Translate $outputlangs Output language
+	 * @return string
+	 */
+	public function renderSpecimen($object, $outputlangs)
+	{
+		return $this->buildPdf($object, $outputlangs)->Output('SPECIMEN.pdf', 'S');
+	}
+
+	/**
+	 * @param PowerPlantPVAttestation $object Attestation
+	 * @param Translate $outputlangs Output language
+	 * @return TCPDF|TCPDI
+	 */
+	private function buildPdf($object, $outputlangs)
+	{
+		global $user;
+
+		if (getDolGlobalInt('MAIN_USE_FPDF')) {
+			$outputlangs->charset_output = 'ISO-8859-1';
+		}
+		$outputlangs->loadLangs(array('main', 'companies', 'powerplantpv@powerplantpv'));
+
+		$this->currentObject = $object;
+		$this->currentOutputLangs = $outputlangs;
 		$pdf = pdf_getInstance($this->format);
 		'@phan-var-force TCPDI|TCPDF $pdf';
 		$defaultFontSize = pdf_getPDFFontSize($outputlangs);
@@ -163,14 +195,7 @@ abstract class pdf_attestation_base extends ModelePDFAttestation
 		$this->renderBody($pdf, $object, $outputlangs, $defaultFontSize);
 		$this->renderFooter($pdf, $object, $outputlangs);
 
-		$pdf->Output($file, 'F');
-		if (!empty($this->update_main_doc_field)) {
-			$this->updateLastMainDoc($object, $file);
-		}
-
-		$this->result = array('fullpath' => $file);
-
-		return 1;
+		return $pdf;
 	}
 
 	/**

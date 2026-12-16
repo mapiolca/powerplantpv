@@ -865,7 +865,7 @@ class PowerPlantPVAttestation extends CommonObject
 	public function initAsSpecimen()
 	{
 		$this->id = 0;
-		$this->ref = 'ATT2606-0001';
+		$this->ref = 'SPECIMEN';
 		$this->entity = 1;
 		$this->type_code = PowerPlantPVAttestationTypes::TYPE_BRIDAGE_DYNAMIQUE_ONDULEUR;
 		$this->model_pdf = PowerPlantPVAttestationTypes::getModelForType($this->type_code);

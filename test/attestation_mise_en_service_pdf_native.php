@@ -123,6 +123,14 @@ Dernière observation à signer.";
 			throw new RuntimeException($class.' did not generate a PDF: '.$model->error);
 		}
 		$file = $model->result['fullpath'];
+		// Even a matching reference must never overwrite the existing document.
+		$before = hash_file('sha256', $file);
+		$sample = clone $object;
+		$sample->note_public = 'SPECIMEN';
+		$preview = $model->renderSpecimen($sample, $langs);
+		if (!str_starts_with($preview, '%PDF-') || $before === false || hash_file('sha256', $file) !== $before) {
+			throw new RuntimeException($class.': unsafe specimen preview');
+		}
 		$pdfText = commissioningPdfText($file);
 		foreach (array('Non conforme', 'Non réalisé', 'Sans objet', 'Non renseigné', 'Réserve de recette') as $needle) {
 			if (strpos($pdfText, $needle) === false) {
