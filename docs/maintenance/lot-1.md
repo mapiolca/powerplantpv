@@ -13,8 +13,8 @@ Cette PR prépare la version 1.13.0 dans le descripteur, le README et le ChangeL
 - **Modèle prédictif progressif** : lors de la saisie ou correction manuelle d'une durée estimée pour une prestation, enregistrer une observation avec les caractéristiques physiques et d’accès de la centrale détaillées ci-dessous. Pour une nouvelle centrale, suggérer une estimation fondée sur une médiane pondérée de cas comparables. Ne jamais écraser une valeur corrigée manuellement.
 - Conserver les observations individuelles et des statistiques agrégées mises à jour lors des modifications, afin d'éviter un recalcul à chaque affichage et de permettre la correction d'anciennes données.
 - **Apprentissage par entité Dolibarr par défaut** ; mutualisation inter-entités uniquement sur choix explicite de l'administrateur, en privilégiant les cas comparables (résidentiel vs grandes centrales professionnelles).
-- **Apprentissage exclusivement sur les durées estimées saisies ou ajustées manuellement en V1.** Ne pas demander aux intervenants de saisir les durées réellement passées dans les rapports de maintenance ou formulaires d'autocontrôle ; ne pas intégrer de chronomètre ni utiliser les temps réels dans l'apprentissage à ce stade. Motifs : surcharge de saisie, biais déclaratifs et erreurs possibles de chronométrage.
-- Les temps réels pourront faire l'objet d'une évolution ultérieure, sans faire partie du périmètre actuel.
+- **Deux sources distinctes d'observations en V1 :** estimations contractuelles validées et temps réels déclarés à la validation des rapports d'intervention de maintenance, lorsque leur rattachement à une centrale est certain. Ne pas confondre ces populations ni écraser les estimations par les réalisations ; préciser la stratégie de pondération lors de l'implémentation. Aucun chronomètre ni pointage supplémentaire dans Timesheet Week.
+- Les temps réels sont saisis sur le rapport de maintenance par le signataire, en une seule saisie d'équipe ; pas de saisie individuelle par salarié ni d'obligation de créer une tâche Dolibarr par centrale.
 - Ne pas imposer dès maintenant une grille de valeurs préétablies dans le dictionnaire. Le choix entre extrafields et champs dédiés reste technique et à arbitrer à l'implémentation.
 
 
@@ -40,7 +40,7 @@ Cette PR prépare la version 1.13.0 dans le descripteur, le README et le ChangeL
 - Le principe d'affinement progressif est analogue à une moyenne actualisée, sans confondre les observations distinctes et les révisions d'une même observation.
 - Historiser les **caractéristiques techniques pertinentes au moment de chaque estimation/recalcul** (ex. type de refroidissement d'onduleur, présence de ventilateurs et filtres lorsqu'ils sont renseignés), afin qu'une évolution future puisse expliquer une dérive par changement de technologie ou de méthode, et non seulement afficher une courbe.
 - Préserver les unités et périmètres de mesure pour des comparaisons futures cohérentes (par onduleur, par module, par prestation ou par intervention) ; ne pas interpréter une durée globale comme une durée unitaire sans donnée explicite.
-- **Hors périmètre V1 :** graphiques historiques, alertes, analyses causales et saisies supplémentaires imposées aux techniciens. La V1 collecte et conserve les données disponibles.
+- **Hors périmètre V1 :** graphiques historiques, alertes et analyses causales avancées. La saisie obligatoire de l'équipe et de sa durée à la validation du rapport de maintenance constitue l'exception métier validée le 18/12/2026.
 
 ### Recette complémentaire
 
@@ -97,7 +97,7 @@ Cette PR prépare la version 1.13.0 dans le descripteur, le README et le ChangeL
 - Permettre à l'utilisateur de saisir une durée globale différente pour tenir compte des opérations communes. Ne jamais redistribuer artificiellement l'écart entre les prestations ni modifier leurs observations individuelles.
 - Apprendre séparément un coefficient statistique de mutualisation par combinaison exacte de prestations (A+B+C distincte de A+C+D), indépendamment de leur ordre, sur des cas comparables et selon les règles d'isolation par entité déjà définies.
 - Exemple : 2 + 3 + 5 = 10 h théoriques ; 8 h retenues donnent un coefficient de 0,8 (gain de 20 %). Historiser la combinaison, les durées individuelles de référence, le total théorique, le total retenu, le coefficient et le contexte. Une correction remplace l'observation globale active sans doublon, tout en conservant son historique.
-- Sans observation comparable pour la combinaison, proposer la somme simple si toutes les durées sont renseignées ; ne pas assimiler une durée manquante à zéro. Les suggestions restent modifiables et seules les valeurs globales explicitement retenues alimentent cet apprentissage. Aucun temps réel ni déplacement intégré.
+- Sans observation comparable pour la combinaison, proposer la somme simple si toutes les durées sont renseignées ; ne pas assimiler une durée manquante à zéro. Les suggestions restent modifiables et seules les valeurs globales explicitement retenues alimentent cet apprentissage. Les observations réelles globales restent séparées de l'apprentissage des durées individuelles ; aucun déplacement intégré.
 - Recette : vérifier le calcul 10 h → 8 h, l'absence de modification des statistiques individuelles, l'indépendance des combinaisons, l'invariance à l'ordre, le comportement sans historique et la correction sans doublon.
 - Appliquer les principes de pondération, de récence et de fiabilité détaillés ci-dessous aux observations de mutualisation également, sans mélanger les combinaisons.
 
@@ -151,7 +151,7 @@ Cette PR prépare la version 1.13.0 dans le descripteur, le README et le ChangeL
 - Suggestion calculée puis correction manuelle : la correction reste prioritaire.
 - Modification d'une observation : agrégats actualisés sans doublon.
 - Isolation des données entre entités par défaut ; mutualisation seulement après activation explicite.
-- Aucun champ de temps réel supplémentaire dans les formulaires intervenants.
+- Sur les rapports d'intervention de maintenance : intervenants réellement présents et durée globale d'équipe obligatoires à la validation, avec calcul des heures-personnes hors déplacement ; brouillon autorisé sans ces données.
 - Vérifier le parcours sans LMDBZoning.
 
 ## Contrôles effectués (brouillon initial)
@@ -170,3 +170,36 @@ Les cinq branches filles ciblent le lot 1. La version reste inchangée sur ces b
 4. Planification sur plusieurs jours
 5. Programmation des interventions
 6. Comparaison du prévu et du réalisé
+
+
+## Compléments métier validés le 18/12/2026 — contrats et temps réels
+
+### Éligibilité des estimations contractuelles
+
+- Alimenter le modèle uniquement depuis les contrats Dolibarr **validés ou clôturés** et des estimations renseignées et exploitables ; une durée absente n'est jamais égale à zéro.
+- Exclure brouillons, annulés et abandonnés du calcul ; conserver les estimations écartées dans l'historique lorsqu'elles existent. Ne pas inventer un statut natif « signé » : vérifier le cycle réel de Dolibarr.
+- Une reconduction tacite à l'identique ne crée aucune nouvelle observation. Une correction d'une même estimation remplace sa version active, tout en préservant les versions précédentes dans l'historique.
+
+### Rapports d'intervention : équipe réellement présente
+
+- À la **validation/clôture du rapport de maintenance**, rendre obligatoires la sélection des utilisateurs Dolibarr réellement présents et la durée globale de présence de l'équipe, **hors déplacement**. En brouillon, la saisie reste facultative ; si les champs manquent à la validation, afficher un message explicite et empêcher cette validation.
+- Déduire le nombre d'intervenants de la liste (ne pas le saisir une seconde fois) et calculer la charge réelle en heures-personnes = nombre d'intervenants × durée d'équipe, sous l'hypothèse explicite d'une présence commune sur toute la durée. Conserver durée calendaire, effectif et charge séparément.
+- La **liste déclarée dans le rapport est la source de vérité**, distincte du créateur et du signataire. Ni le créateur ni le signataire ne sont comptés comme intervenants sauf s'ils figurent explicitement dans cette liste ; le signataire peut être présélectionné mais doit pouvoir être retiré.
+- À la validation, synchroniser les **contacts/adresses de la fiche d'intervention au rôle « intervenant »** avec cette liste : ajouter les présents manquants, retirer de ce rôle les personnes prévues mais absentes, préserver tous les autres rôles/contacts. Rejouer la synchronisation après correction autorisée du rapport.
+- Historiser un instantané de l'équipe et des temps à chaque validation, puis toute correction (ancienne/nouvelle valeur, date, auteur). Pour une même fiche, une seule version corrigée est active dans les statistiques ; les interventions successives demeurent des observations distinctes.
+- Une fiche multi-prestations ne fournit qu'une observation **globale** de temps réel : aucune ventilation fictive entre prestations individuelles. Les temps réels non attribuables sans ambiguïté à une centrale ne participent pas aux statistiques détaillées.
+- Les analyses futures pourront comparer les durées selon les équipes ou utilisateurs sur des interventions comparables, sans conclure à une performance individuelle sur la seule vitesse ; tenir compte de la complexité, des conditions et de la qualité, et réserver l'accès aux personnes autorisées.
+
+### Intégration et vérifications techniques préalables
+
+- Les tâches sont créées manuellement dans les projets Dolibarr et leurs temps saisis dans Timesheet Week. Un projet ou un contrat peut regrouper plusieurs centrales ; ne pas en déduire automatiquement une centrale ni imposer une modification de Timesheet Week.
+- **Vérifier dans le code** si les suivis de maintenance sont individualisés par centrale et si chaque fiche générée depuis un suivi est liée à une seule centrale, même pour un contrat multi-centrales. Vérifier également les rôles natifs de contacts/adresses et le parcours réel de validation/signature/correction avant d'implémenter la synchronisation.
+- Si le lien fiche → centrale n'est pas univoque, ne pas attribuer arbitrairement le temps à une centrale ; prévoir un rattachement explicite adapté au parcours existant.
+
+### Recette complémentaire
+
+- Contrat validé, clôturé, brouillon, abandonné : seules les observations éligibles alimentent le modèle ; durée vide exclue ; reconduction identique sans doublon.
+- Rapport en brouillon incomplet autorisé ; validation sans équipe ou durée refusée ; validation complète acceptée et charge calculée correctement.
+- Créateur ou signataire absent de l'équipe déclarée : ne pas l'ajouter artificiellement ; contacts « intervenant » synchronisés et autres rôles préservés.
+- Correction après clôture : historique avant/après conservé, contacts resynchronisés et une seule observation active ; plusieurs interventions successives conservées.
+- Rapport multi-prestations ou fiche sans centrale univoque : aucune ventilation artificielle des temps.
