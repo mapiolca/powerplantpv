@@ -60,6 +60,8 @@ jobs:
           php -l test/attestation_power_units.php
           php -l test/attestation_link_defaults.php
           php -l attestation_card.php
+      - name: Check buyback tariff display and editing
+        run: php powerplantpv/test/buyback_tariff.php dolibarr/htdocs
       - name: Check power units with native helpers and simulated SQL
         run: php powerplantpv/test/attestation_power_units.php dolibarr/htdocs
       - name: Check attestation third-party and project defaults with native access checks

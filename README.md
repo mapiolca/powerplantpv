@@ -1,5 +1,9 @@
 # POWERPLANTPV FOR [DOLIBARR ERP & CRM](https://www.dolibarr.org)
 
+## Tarif de rachat (1.12.3)
+
+La fiche centrale PV et la liste affichent le tarif de rachat à quatre décimales. Le formulaire et l’édition rapide conservent la précision du tarif enregistré, même si Dolibarr limite les décimales affichées pour les montants. Aucune migration n’est nécessaire. Les décimales déjà perdues doivent être ressaisies.
+
 ## Signatures des rapports d’intervention (1.12.2)
 
 Vérifiez dans le dictionnaire des types de contacts que les deux rôles internes des interventions sont actifs, notamment **Intervenant** (`INTERVENING`) sur Dolibarr 24. Activez « Autoriser la signature du responsable technique » dans les réglages du rapport pour demander ce visa.
