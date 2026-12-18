@@ -1,6 +1,6 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.12.2 — En préparation
+## 1.12.2 — 2026-12-18
 
 - Une seule signature par rôle sur chaque rapport finalisé, y compris si le lien client est soumis plusieurs fois.
 - Signature technique indépendante de la hiérarchie. Les deux rôles de signature sont accessibles au superadministrateur. Chaque case du PDF reprend uniquement son signataire et sa date de signature.
