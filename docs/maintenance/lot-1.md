@@ -172,6 +172,22 @@ Les cinq branches filles ciblent le lot 1. La version reste inchangée sur ces b
 6. Comparaison du prévu et du réalisé
 
 
+## Arbitrages finaux du 18/12/2026 — statistique et validation globale du rapport
+
+### Modèle prédictif et jauge
+
+- **Priorité à la pertinence plutôt qu'au volume** : deux observations sur des centrales presque identiques peuvent peser davantage que cinquante observations sur des centrales éloignées techniquement ; la fiabilité reste faible si l'échantillon proche est réduit.
+- Les observations récentes pèsent davantage que les anciennes, sans suppression ni péremption automatique. Les temps réellement constatés, lorsqu'ils sont fiables et attribuables, doivent progressivement avoir davantage de poids que les estimations contractuelles ; conserver séparément leurs origines et leurs historiques pour éviter tout double comptage.
+- Conserver la **médiane pondérée** par la comparabilité, la récence et la qualité/origine des observations. La jauge qualitative rouge → jaune → verte reflète le nombre de cas comparables, leur proximité, la dispersion des durées et leur récence ; ne pas afficher de faux pourcentage de précision.
+- Les coefficients numériques, seuils d'atypie et bornes de jauge auront des valeurs par défaut documentées et seront configurables par entité ; leur calibration et les tests restent à réaliser à l'implémentation.
+
+### Rapport multi-centrales : validation et signature uniques
+
+- Le **rapport de maintenance est un objet global**, même s'il contient plusieurs centrales. La saisie des intervenants réellement présents et de la durée se fait **pour chaque centrale**, et le PDF détaille ces informations par centrale.
+- Il n'y a **qu'une seule validation finale et une seule signature pour le rapport entier**. Si une seule centrale manque d'intervenants ou de durée, bloquer la finalisation et la signature du rapport complet, avec identification claire des sections incomplètes.
+- Le brouillon demeure enregistrable à tout moment avec des sections incomplètes. Aucune validation ou signature partielle par centrale ; toutes les observations réelles sont enregistrées à partir de la validation du rapport global, chacune rattachée à sa centrale.
+- Recette : deux centrales, l'une complète et l'autre incomplète → brouillon autorisé, signature globale refusée ; une fois les deux complètes → signature unique autorisée, PDF détaillé par centrale et deux observations distinctes.
+
 ## Compléments métier validés le 18/12/2026 — contrats et temps réels
 
 ### Éligibilité des estimations contractuelles
