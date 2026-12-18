@@ -465,6 +465,13 @@ function powerplantGetNativeFieldDefinition($def)
  */
 function powerplantRenderPowerPlantOutputField($object, $def, $key, $value)
 {
+	global $conf, $langs;
+
+	if ($key === 'buyback_tariff') {
+		// Contractual display precision only. Keep the underlying rate untouched.
+		return ($value === null || $value === '') ? '' : price($value, 0, $langs, 0, 0, 4, $conf->currency);
+	}
+
 	if ($key === 'connection_type') {
 		$value = powerplantGetConnectionTypeFormValue($value);
 	}
@@ -499,6 +506,8 @@ function powerplantRenderPowerPlantOutputField($object, $def, $key, $value)
  */
 function powerplantRenderPowerPlantInputField($object, $def, $key, $value, $morecss = '', $keyprefix = '')
 {
+	global $conf, $langs;
+
 	if ($key === 'connection_type') {
 		$value = powerplantGetConnectionTypeFormValue($value);
 	}
@@ -506,6 +515,14 @@ function powerplantRenderPowerPlantInputField($object, $def, $key, $value, $more
 	$unit = powerplantGetFieldDisplayUnit($key);
 	$nativefield = powerplantGetNativeFieldDefinition($def);
 	$originalfield = (isset($object->fields[$key]) ? $object->fields[$key] : null);
+	if ($key === 'buyback_tariff') {
+		// The native price input truncates the editable value to MAIN_MAX_DECIMALS_SHOWN.
+		$nativefield['type'] = 'real';
+		$unit = $langs->getCurrencySymbol($conf->currency);
+		if ($value !== null && $value !== '') {
+			$value = price($value, 0, $langs, 0, 0);
+		}
+	}
 	$object->fields[$key] = $nativefield;
 	$out = $object->showInputField($nativefield, $key, $value, '', '', $keyprefix, $morecss);
 	if ($originalfield !== null) {

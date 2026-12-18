@@ -1,5 +1,9 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.12.3 — En préparation
+
+La fiche centrale PV et la liste affichent le tarif de rachat à quatre décimales. Le formulaire et l’édition rapide conservent la précision du tarif enregistré, même si Dolibarr limite les décimales affichées pour les montants. Aucune migration n’est nécessaire. Les décimales déjà perdues doivent être ressaisies.
+
 ## 1.12.2 — 2026-12-18
 
 - Une seule signature par rôle sur chaque rapport finalisé, y compris si le lien client est soumis plusieurs fois.

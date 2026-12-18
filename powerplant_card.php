@@ -315,7 +315,8 @@ if ($action == 'delcomposition' && $permissiontoadd) {
 				$newvalue = GETPOSTINT($field);
 			} elseif (preg_match('/double|real|price|amount/', $type)) {
 				$format = 'text';
-				$newvalue = price2num(GETPOST($field, 'alpha'), 'MT');
+				// A contractual rate must retain all submitted decimals, as in the full form.
+				$newvalue = price2num(GETPOST($field, 'alpha'), $field === 'buyback_tariff' ? '' : 'MT');
 			} else {
 				$format = 'text';
 				$newvalue = GETPOST($field, 'restricthtml');
