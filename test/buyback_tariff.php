@@ -30,6 +30,9 @@ if (is_file(DOL_DOCUMENT_ROOT.'/version.inc.php')) {
 	define('DOL_VERSION', $versionMatch[1]);
 }
 require_once DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
+if (is_file(DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php')) {
+	require_once DOL_DOCUMENT_ROOT.'/core/lib/html.lib.php';
+}
 require_once DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
 
 $conf = (object) array(
