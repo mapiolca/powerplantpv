@@ -1,5 +1,11 @@
 # POWERPLANTPV FOR [DOLIBARR ERP & CRM](https://www.dolibarr.org)
 
+## Courriels d’attribution des tickets (1.12.4)
+
+Le courriel d’attribution omet la ligne « Centrale » si le ticket n’est lié à aucune centrale. Si le lien est renseigné, Dolibarr affiche le libellé traduit et conserve l’identifiant de la centrale. Le type, la catégorie et la gravité suivent le dictionnaire du ticket dans la langue du courriel.
+
+Lors de la mise à jour, installez aussi le nouveau fichier `core/triggers/interface_40_modPowerPlantPV_PowerPlantPVTicketLabels.class.php`. Aucune migration n’est nécessaire. Les courriels déjà envoyés restent inchangés.
+
 ## Tarif de rachat (1.12.3)
 
 La fiche centrale PV et la liste affichent le tarif de rachat à quatre décimales. Le formulaire et l’édition rapide conservent la précision du tarif enregistré, même si Dolibarr limite les décimales affichées pour les montants. Aucune migration n’est nécessaire. Les décimales déjà perdues doivent être ressaisies.

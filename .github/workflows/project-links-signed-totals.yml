@@ -53,6 +53,8 @@ jobs:
           coverage: none
       - name: Check module PHP syntax
         run: find powerplantpv -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Check ticket and module translations
+        run: php powerplantpv/test/translations.php dolibarr/htdocs
       - name: Check native project links, banners and signed totals using isolated SQL
         run: |
           php powerplantpv/test/project_links_signed_totals.php dolibarr/htdocs

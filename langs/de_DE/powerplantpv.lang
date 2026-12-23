@@ -96,6 +96,7 @@ BoxPowerPlantPVInstalledPowerMonthly = Installierte kWp Monats-Diagramm
 BoxPowerPlantPVInstalledPowerWeekly = Installierte kWp Wochen-Diagramm
 
 PowerPlant = Kraftwerk
+options_powerplantpv_powerplant = Kraftwerk
 PowerPlants = Kraftwerke
 ShowPowerPlant = Kraftwerk anzeigen
 New_PowerPlant = Neues PV-Kraftwerk
@@ -1286,3 +1287,19 @@ Notify_POWERPLANTPV_POWERPLANT_UPDATE = Kraftwerk geändert
 PowerPlantPVProjectLinksFeature = Projektverknüpfungen und unterzeichnete Summen
 PowerPlantPVProjectLinksCompatibilityDescription = Mehrfachverknüpfungen, gegenseitige Banner und Summen unterzeichneter Angebote auf Projekten, verfügbar ab Dolibarr v20.
 PowerPlantPVRequiresProjects = Aktivieren Sie das Projektmodul für diese Funktion.
+
+AttestationOnlineSignName=Name der online unterzeichnenden Person
+ProductTechnicalImportCancelled=Import der technischen Daten abgebrochen.
+PowerPlantNumberingNotConfigured=Für Kraftwerke ist kein Nummerierungsmodell eingerichtet.
+Minimum=Minimum
+Maximum=Maximum
+Nominal=Nennwert
+RelativePath=Relativer Pfad
+MimeType=MIME-Typ
+Checksum=Prüfsumme
+PowerPlantPVInterventionSignatureStatusFailed=Der Unterschriftsstatus des Einsatzes konnte nicht mit dem Bericht synchronisiert werden.
+PowerPlantPVProjectTotalsFieldsMissing=Für die Berechnung der Projektsummen fehlen erforderliche Felder.
+PowerPlantPDFCentralePVTitle=Übersicht der PV-Anlage
+PowerPlantPVReportObservation=Anmerkung
+Model_pdf=PDF-Vorlage
+PowerPlantPVConnectionCodeHelp=Ändern Sie einen bereits verwendeten technischen Code nicht. Ändern Sie die Bezeichnung oder deaktivieren Sie den Eintrag.

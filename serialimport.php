@@ -438,7 +438,7 @@ if ($importid > 0) {
 		print '<tr><td>'.$langs->trans('SerialNumbersImportMode').'</td><td>'.$form->selectarray('import_mode', array('add' => $langs->trans('SerialNumbersAddOnly'), 'replace' => $langs->trans('SerialNumbersReplaceExisting')), $mode, 0, 0, '', 0, 0, 0, '', 'flat minwidth300').'</td></tr>';
 		print '</table>';
 		print '<div class="tabsAction">';
-		print '<input type="submit" class="button button-add" value="'.$langs->trans('Send').'">';
+		print '<input type="submit" class="button button-add" value="'.$langs->trans('Upload').'">';
 		print dolGetButtonAction($langs->trans('BackToList'), '', 'default', dol_buildpath('/powerplantpv/powerplant_composition.php', 1).'?id='.(int) $object->id, '', true);
 		print '</div>';
 		print '</form>';

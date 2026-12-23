@@ -135,7 +135,7 @@ function powerplantpvAdminPrepareHead()
 	// $extrafields = new ExtraFields($db);
 	// $extrafields->fetch_name_optionals_label('myobject');
 
-	$langs->load("powerplantpv@powerplantpv");
+	$langs->loadLangs(array("powerplantpv@powerplantpv", "website"));
 
 	$h = 0;
 	$head = array();
@@ -173,7 +173,7 @@ function powerplantpvAdminPrepareHead()
 	$h++;
 
 	$head[$h][0] = dolBuildUrl(dol_buildpath("/powerplantpv/admin/compatibility.php", 1));
-	$head[$h][1] = $langs->trans("Compatibility");
+	$head[$h][1] = $langs->trans("compatibility");
 	$head[$h][2] = 'compatibility';
 	$h++;
 

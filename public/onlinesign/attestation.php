@@ -61,7 +61,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/functions2.lib.php';
 dol_include_once('/powerplantpv/lib/powerplantpv_attestation.lib.php');
 dol_include_once('/powerplantpv/class/powerplantpvattestationtypes.class.php');
 
-$langs->loadLangs(array('main', 'other', 'companies', 'errors', 'powerplantpv@powerplantpv'));
+$langs->loadLangs(array('main', 'other', 'companies', 'errors', 'powerplantpv@powerplantpv', 'propal'));
 
 $action = GETPOST('action', 'aZ09');
 $cancel = GETPOST('cancel', 'alpha');
@@ -103,7 +103,7 @@ if (getDolGlobalString('MAIN_SIGN_CSS_URL')) {
 $conf->dol_hide_topmenu = 1;
 $conf->dol_hide_leftmenu = 1;
 $replacemainarea = (empty($conf->dol_hide_leftmenu) ? '<div>' : '').'<div>';
-llxHeader($head, $langs->trans('OnlineSignature'), '', '', 0, 0, '', '', '', 'onlinepaymentbody', $replacemainarea, 1);
+llxHeader($head, $langs->trans('AttestationOnlineSignature'), '', '', 0, 0, '', '', '', 'onlinepaymentbody', $replacemainarea, 1);
 
 $creditor = is_object($mysoc) ? $mysoc->name : '';
 $thirdpartyName = '';
@@ -161,7 +161,7 @@ if (!is_object($object)) {
 		print '<tr><td class="center" colspan="2"><br><div class="warning">'.dol_escape_htmltag($langs->trans($errorKey)).'</div></td></tr>'."\n";
 	}
 } else {
-	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans('Proposer').'</td><td class="CTableRow2">'.img_picto('', 'company', 'class="pictofixedwidth"').'<b>'.dol_escape_htmltag($creditor).'</b></td></tr>'."\n";
+	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans('AttestationIssuer').'</td><td class="CTableRow2">'.img_picto('', 'company', 'class="pictofixedwidth"').'<b>'.dol_escape_htmltag($creditor).'</b></td></tr>'."\n";
 	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans('ThirdParty').'</td><td class="CTableRow2">'.img_picto('', 'company', 'class="pictofixedwidth"').'<b>'.dol_escape_htmltag($thirdpartyName !== '' ? $thirdpartyName : $langs->trans('AttestationNotProvided')).'</b></td></tr>'."\n";
 	print '<tr class="CTableRow2"><td class="CTableRow2">'.$langs->trans('Designation').'</td><td class="CTableRow2"><b>'.$langs->trans('SignaturePowerplantpvAttestationRef', $object->ref).'</b><br><span class="opacitymedium">'.dol_escape_htmltag($typeLabel).'</span>';
 	$downloadUrl = $_SERVER['PHP_SELF'].'?action=download&ref='.urlencode($ref).'&securekey='.urlencode($securekey).'&entity='.(int) $entity;

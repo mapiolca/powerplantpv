@@ -1399,7 +1399,7 @@ if ($id > 0 || !empty($ref)) {
 			foreach ($massselectedids as $selectedid) {
 				print '<input type="hidden" name="toselect[]" value="'.((int) $selectedid).'">';
 			}
-			print '<p>'.$langs->trans('ConfirmDelete').'</p>';
+			print '<p>'.$langs->trans('ConfirmMassDeletionQuestion', count($massselectedids)).'</p>';
 			print '<div class="center">';
 			print '<input type="submit" class="button button-delete" value="'.$langs->trans('Delete').'">';
 			print ' <input type="submit" class="button button-cancel" name="cancel" value="'.$langs->trans('Cancel').'">';

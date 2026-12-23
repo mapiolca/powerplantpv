@@ -96,6 +96,7 @@ BoxPowerPlantPVInstalledPowerMonthly = Grafico mensile kWp installati
 BoxPowerPlantPVInstalledPowerWeekly = Grafico settimanale kWp installati
 
 PowerPlant = Impianto
+options_powerplantpv_powerplant = Impianto
 PowerPlants = Impianti
 ShowPowerPlant = Mostra impianto
 New_PowerPlant = Nuovo impianto
@@ -1286,3 +1287,19 @@ Notify_POWERPLANTPV_POWERPLANT_UPDATE = Impianto modificato
 PowerPlantPVProjectLinksFeature = Collegamenti ai progetti e totali firmati
 PowerPlantPVProjectLinksCompatibilityDescription = Collegamenti multipli, intestazioni reciproche e totali dei preventivi firmati sui progetti, disponibili da Dolibarr v20.
 PowerPlantPVRequiresProjects = Attivare il modulo Progetti per utilizzare questa funzione.
+
+AttestationOnlineSignName=Nome del firmatario online
+ProductTechnicalImportCancelled=Importazione delle caratteristiche tecniche annullata.
+PowerPlantNumberingNotConfigured=Non è configurato alcun modello di numerazione per gli impianti.
+Minimum=Minimo
+Maximum=Massimo
+Nominal=Valore nominale
+RelativePath=Percorso relativo
+MimeType=Tipo MIME
+Checksum=Somma di controllo
+PowerPlantPVInterventionSignatureStatusFailed=Impossibile sincronizzare lo stato della firma dell’intervento con il rapporto.
+PowerPlantPVProjectTotalsFieldsMissing=Mancano i campi necessari per calcolare i totali del progetto.
+PowerPlantPDFCentralePVTitle=Riepilogo dell’impianto fotovoltaico
+PowerPlantPVReportObservation=Osservazione
+Model_pdf=Modello PDF
+PowerPlantPVConnectionCodeHelp=Non modificare un codice tecnico già in uso. Modificare la descrizione o disattivare la riga.

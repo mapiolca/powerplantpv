@@ -43,7 +43,7 @@ dol_include_once('/powerplantpv/class/powerplantpvpvfreeclient.class.php');
 dol_include_once('/powerplantpv/class/powerplantpvproductimport.class.php');
 dol_include_once('/powerplantpv/class/productinverter.class.php');
 
-$langs->loadLangs(array('products', 'powerplantpv@powerplantpv', 'other'));
+$langs->loadLangs(array('products', 'powerplantpv@powerplantpv', 'other', 'admin'));
 
 /**
  * Translate error keys for event messages.

@@ -96,6 +96,7 @@ BoxPowerPlantPVInstalledPowerMonthly = Graphique kWc installés mensuel
 BoxPowerPlantPVInstalledPowerWeekly = Graphique kWc installés hebdomadaire
 
 PowerPlant = Centrale
+options_powerplantpv_powerplant = Centrale
 PowerPlants = Centrales
 ShowPowerPlant = Afficher la centrale
 New_PowerPlant = Nouvelle centrale
@@ -2174,3 +2175,15 @@ PowerPlantPVPlantSubtitleUnavailable=Nécessite Dolibarr 24 ou ultérieur.
 PowerPlantPVListColumnOrder=Ordre des colonnes
 PowerPlantPVListColumnOrderDescription=Réordonnancement natif des colonnes dans les listes des centrales, des maintenances, des attestations et des numéros de série.
 PowerPlantPVListColumnOrderUnavailable=Nécessite Dolibarr 25 ou ultérieur avec le sélecteur natif réordonnable.
+
+AttestationOnlineSignName=Nom du signataire en ligne
+ProductTechnicalImportCancelled=Import des caractéristiques techniques annulé.
+PowerPlantNumberingNotConfigured=Aucun modèle de numérotation des centrales n’est configuré.
+Minimum=Minimum
+Maximum=Maximum
+Nominal=Valeur nominale
+RelativePath=Chemin relatif
+MimeType=Type MIME
+Checksum=Somme de contrôle
+PowerPlantPVInterventionSignatureStatusFailed=Impossible de synchroniser l’état de la signature de l’intervention avec le rapport.
+PowerPlantPVProjectTotalsFieldsMissing=Les champs nécessaires au calcul des totaux du projet sont manquants.

@@ -42,7 +42,7 @@ dol_include_once('/powerplantpv/class/powerplantpvattestation.class.php');
 dol_include_once('/powerplantpv/lib/powerplantpv.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_attestation.lib.php');
 
-$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'agenda'));
+$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'agenda', 'commercial'));
 
 $id = GETPOSTINT('id');
 $action = GETPOST('action', 'aZ09');
@@ -473,7 +473,7 @@ if ($user->hasRight('agenda', 'myactions', 'read') || $user->hasRight('agenda', 
 					$labeltype = $arraylist[$labeltype];
 				} elseif ($actionstatic->type_code == 'AC_EMAILING') {
 					$langs->load('mails');
-					$labeltype = $langs->trans('Emailing');
+					$labeltype = $langs->trans('EMailing');
 				}
 				if ($actionstatic->type_code == 'AC_OTH_AUTO' && ($actionstatic->type_code != $actionstatic->code) && $labeltype && !empty($arraylist[$actionstatic->code])) {
 					$labeltype .= ' - '.$arraylist[$actionstatic->code];

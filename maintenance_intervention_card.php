@@ -63,7 +63,7 @@ dol_include_once('/powerplantpv/lib/powerplantpv.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_maintenance.lib.php');
 dol_include_once('/contrat/class/contrat.class.php');
 
-$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'contracts', 'interventions'));
+$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'contracts', 'interventions', 'products'));
 
 $action = GETPOST('action', 'aZ09');
 if ($action === '') {

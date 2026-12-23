@@ -341,7 +341,7 @@ if (!empty($reshook)) {
 		}
 	}
 	if ($result > 0) {
-		setEventMessages($langs->trans('RecordCreated'), null, 'mesgs');
+		setEventMessages($langs->trans('POWERPLANTPV_ATTESTATION_CREATE'), null, 'mesgs');
 		header('Location: '.dol_buildpath('/powerplantpv/attestation_card.php', 1).'?id='.(int) $object->id);
 		exit;
 	}

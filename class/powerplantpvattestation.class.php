@@ -55,7 +55,7 @@ class PowerPlantPVAttestation extends CommonObject
 		'fk_soc' => array('type' => 'integer:Societe:societe/class/societe.class.php:1:((status:=:1) AND (entity:IN:__SHARED_ENTITIES__))', 'label' => 'ThirdParty', 'picto' => 'company', 'enabled' => "isModEnabled('societe')", 'position' => 40, 'notnull' => -1, 'visible' => 1, 'index' => 1, 'css' => 'maxwidth500'),
 		'fk_project' => array('type' => 'integer:Project:projet/class/project.class.php:1', 'label' => 'Project', 'picto' => 'project', 'enabled' => "isModEnabled('project')", 'position' => 50, 'notnull' => -1, 'visible' => 1, 'index' => 1, 'css' => 'maxwidth500'),
 		'type_code' => array('type' => 'varchar(64)', 'label' => 'AttestationType', 'enabled' => 1, 'position' => 60, 'notnull' => 1, 'visible' => 1, 'index' => 1, 'arrayofkeyval' => array()),
-		'model_pdf' => array('type' => 'varchar(128)', 'label' => 'ModelPDF', 'enabled' => 1, 'position' => 70, 'notnull' => -1, 'visible' => 0),
+		'model_pdf' => array('type' => 'varchar(128)', 'label' => 'Model_pdf', 'enabled' => 1, 'position' => 70, 'notnull' => -1, 'visible' => 0),
 		'date_attestation' => array('type' => 'date', 'label' => 'AttestationDate', 'enabled' => 1, 'position' => 220, 'notnull' => 0, 'visible' => 1, 'index' => 1),
 		'date_setting' => array('type' => 'date', 'label' => 'AttestationSettingDate', 'enabled' => 1, 'position' => 240, 'notnull' => 0, 'visible' => 3),
 		'date_completion' => array('type' => 'date', 'label' => 'AttestationCompletionDate', 'enabled' => 1, 'position' => 250, 'notnull' => 0, 'visible' => 3),

@@ -184,7 +184,7 @@ class pdf_standard_powerplant extends ModelePDFPowerPlant
 		}
 
 		// Load translation files required by the page
-		$langfiles = array("main", "bills", "products", "dict", "companies", "compta");
+		$langfiles = array("main", "bills", "products", "dict", "companies", "compta", "powerplantpv@powerplantpv", "commercial");
 		$outputlangs->loadLangs($langfiles);
 
 		// Show Draft Watermark
@@ -335,10 +335,10 @@ class pdf_standard_powerplant extends ModelePDFPowerPlant
 				$pdf->SetDrawColor(128, 128, 128);
 
 				$pdf->SetTitle($outputlangs->convToOutputCharset($object->ref));
-				$pdf->SetSubject($outputlangs->transnoentities("PdfTitle"));
+				$pdf->SetSubject($outputlangs->transnoentities("PowerPlantPDFCentralePVTitle"));
 				$pdf->SetCreator("Dolibarr ".DOL_VERSION);
 				$pdf->SetAuthor($outputlangs->convToOutputCharset($user->getFullName($outputlangs)));
-				$pdf->SetKeyWords($outputlangs->convToOutputCharset($object->ref)." ".$outputlangs->transnoentities("PdfTitle")." ".$outputlangs->convToOutputCharset($object->thirdparty->name));
+				$pdf->SetKeyWords($outputlangs->convToOutputCharset($object->ref)." ".$outputlangs->transnoentities("PowerPlantPDFCentralePVTitle")." ".$outputlangs->convToOutputCharset($object->thirdparty->name));
 				if (getDolGlobalString('MAIN_DISABLE_PDF_COMPRESSION')) {
 					$pdf->SetCompression(false);
 				}
@@ -988,10 +988,10 @@ class pdf_standard_powerplant extends ModelePDFPowerPlant
 		$pdf->SetFont('', 'B', $default_font_size + 3);
 		$pdf->SetXY($posx, $posy);
 		$pdf->SetTextColor(0, 0, 60);
-		$title = $outputlangs->transnoentities("PdfTitle");
+		$title = $outputlangs->transnoentities("PowerPlantPDFCentralePVTitle");
 		if (getDolGlobalInt('PDF_USE_ALSO_LANGUAGE_CODE') && is_object($outputlangsbis)) {
 			$title .= ' - ';
-			$title .= $outputlangsbis->transnoentities("PdfTitle");
+			$title .= $outputlangsbis->transnoentities("PowerPlantPDFCentralePVTitle");
 		}
 		$pdf->MultiCell($w, 3, $title, '', 'R');
 

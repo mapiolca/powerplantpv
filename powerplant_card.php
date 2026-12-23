@@ -100,7 +100,7 @@ dol_include_once('/powerplantpv/lib/powerplantpv_powerplant.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_attestation.lib.php');
 
 // Load translation files required by the page
-$langs->loadLangs(array("powerplantpv@powerplantpv", "products", "other", "agenda", "companies"));
+$langs->loadLangs(array("powerplantpv@powerplantpv", "products", "other", "agenda", "companies", "errors"));
 
 // Get parameters
 $id = GETPOSTINT('id');
@@ -286,7 +286,7 @@ if ($action == 'delcomposition' && $permissiontoadd) {
 
 		// Security: allow only known fields from $object->fields.
 		if (empty($field) || empty($object->fields[$field])) {
-			setEventMessages($langs->trans("ErrorBadParameter"), null, 'errors');
+			setEventMessages($langs->trans("ErrorBadParameters"), null, 'errors');
 		} elseif ($field == 'installed_power' || $field == 'fk_project') {
 			setEventMessages($langs->trans("ErrorForbidden"), null, 'errors');
 		} else {
@@ -961,7 +961,7 @@ if ($object->id > 0 && (empty($action) || ($action != 'edit' && $action != 'crea
 
 	// Confirmation to delete (using preloaded confirm popup)
 	if ($action == 'delete' || ($conf->use_javascript_ajax && empty($conf->dol_use_jmobile))) {
-		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('DeletePowerPlant'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 'action-delete');
+		$formconfirm = $form->formconfirm($_SERVER["PHP_SELF"].'?id='.$object->id, $langs->trans('Delete'), $langs->trans('ConfirmDeleteObject'), 'confirm_delete', '', 0, 'action-delete');
 	}
 	// Confirmation to delete line
 	if ($action == 'deleteline') {

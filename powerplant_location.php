@@ -179,7 +179,7 @@ if ($id > 0 || !empty($ref)) {
 			print '<input type="hidden" name="backtopage" value="'.dol_escape_htmltag($backtopage).'">';
 		}
 
-		print load_fiche_titre($langs->trans('Localisation'), '', 'country');
+		print load_fiche_titre($langs->trans('Address'), '', 'country');
 		print '<table class="border centpercent tableforfieldedit">'."\n";
 		foreach (array('address', 'zip', 'town', 'fk_country') as $field) {
 			$def = $object->fields[$field];
@@ -205,7 +205,7 @@ if ($id > 0 || !empty($ref)) {
 		print $form->buttonsSaveCancel();
 		print '</form>';
 	} else {
-		print load_fiche_titre($langs->trans('Localisation'), '', 'country');
+		print load_fiche_titre($langs->trans('Address'), '', 'country');
 		print '<table class="border centpercent tableforfield">'."\n";
 		foreach (array('address', 'zip', 'town', 'fk_country') as $field) {
 			$def = $object->fields[$field];

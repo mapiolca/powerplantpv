@@ -1857,7 +1857,7 @@ function powerplantpvReportRenderSections($sections, $editable, $form, $powerpla
 			}
 			print '</span>';
 			if (!empty($section->is_required)) {
-				print '<span class="badge powerplantpv-section-required">'.$langs->trans('Required').'</span>';
+				print '<span class="badge powerplantpv-section-required">'.$langs->trans('Mandatory').'</span>';
 			}
 			print '</summary>';
 			if (!empty($row['equipment']) && !$identity) {

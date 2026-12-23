@@ -46,7 +46,7 @@ dol_include_once('/powerplantpv/class/productinverter.class.php');
 dol_include_once('/powerplantpv/class/productbattery.class.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_producttechnicalimport.lib.php');
 
-$langs->loadLangs(array('products', 'powerplantpv@powerplantpv', 'other'));
+$langs->loadLangs(array('products', 'powerplantpv@powerplantpv', 'other', 'admin'));
 
 /**
  * Cross-version CSRF token check helper.

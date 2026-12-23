@@ -96,6 +96,7 @@ BoxPowerPlantPVInstalledPowerMonthly = Installed kWp monthly chart
 BoxPowerPlantPVInstalledPowerWeekly = Installed kWp weekly chart
 
 PowerPlant = Power plant
+options_powerplantpv_powerplant = Power plant
 PowerPlants = Power plants
 ShowPowerPlant = Show power plant
 New_PowerPlant = New power plant
@@ -2173,3 +2174,15 @@ PowerPlantPVPlantSubtitleUnavailable=Requires Dolibarr 24 or later.
 PowerPlantPVListColumnOrder=Column order
 PowerPlantPVListColumnOrderDescription=Native column reordering in the power plant, maintenance, attestation and serial number lists.
 PowerPlantPVListColumnOrderUnavailable=Requires Dolibarr 25 or later with native column reordering.
+
+AttestationOnlineSignName=Online signer’s name
+ProductTechnicalImportCancelled=Technical specifications import canceled.
+PowerPlantNumberingNotConfigured=No numbering model is configured for power plants.
+Minimum=Minimum
+Maximum=Maximum
+Nominal=Nominal value
+RelativePath=Relative path
+MimeType=MIME type
+Checksum=Checksum
+PowerPlantPVInterventionSignatureStatusFailed=Could not synchronize the intervention signature status with the report.
+PowerPlantPVProjectTotalsFieldsMissing=Fields required to calculate project totals are missing.
