@@ -1,6 +1,6 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
-## 1.12.4 — En préparation
+## 1.12.4 — 2026-12-23
 
 - Les courriels d’attribution des tickets affichent les libellés traduits du type, de la catégorie et de la gravité. La ligne « Centrale » disparaît quand elle est vide.
 - Correction des libellés manquants dans les réglages, les fiches et listes de centrales, les attestations, les interventions, les imports et le PDF de synthèse.
