@@ -77,7 +77,7 @@ class modPowerPlantPV extends DolibarrModules
 		$this->editor_squarred_logo = '';					// Must be image filename into the module/img directory followed with @modulename. Example: 'myimage.png@powerplantpv'
 
 		// Possible values for version are: 'development', 'experimental', 'dolibarr', 'dolibarr_deprecated', 'experimental_deprecated' or a version string like 'x.y.z'
-		$this->version = '1.12.3';
+		$this->version = '1.12.4';
 		// Url to the file with your last numberversion of this module
 		//$this->url_last_version = 'http://www.example.com/versionmodule.txt';
 
@@ -393,17 +393,12 @@ class modPowerPlantPV extends DolibarrModules
 				isModEnabled('powerplantpv'),
 				isModEnabled('powerplantpv'),
 			),
-			'tabhelp' => array(
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('CodeTooltipHelp')),
-				array('code' => $langs->trans('PowerPlantPVConnectionCodeHelp')),
-			),
 		);
+		if ($langs instanceof Translate) {
+			$langs->load('powerplantpv@powerplantpv');
+			$codeHelp = $langs->trans('PowerPlantPVConnectionCodeHelp');
+			$this->dictionaries['tabhelp'] = array_fill(0, count($this->dictionaries['tabname']), array('code' => $codeHelp));
+		}
 		/* END MODULEBUILDER DICTIONARIES */
 
 		// Boxes/Widgets

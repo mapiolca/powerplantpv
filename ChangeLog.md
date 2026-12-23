@@ -1,5 +1,11 @@
 # CHANGELOG MODULE POWERPLANTPV FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+## 1.12.4 — En préparation
+
+- Les courriels d’attribution des tickets affichent les libellés traduits du type, de la catégorie et de la gravité. La ligne « Centrale » disparaît quand elle est vide.
+- Correction des libellés manquants dans les réglages, les fiches et listes de centrales, les attestations, les interventions, les imports et le PDF de synthèse.
+- Installer le module complet, y compris le nouveau déclencheur de priorité 40. Aucune migration ni réexpédition de courriel.
+
 ## 1.12.3 — 2026-12-23
 
 La fiche centrale PV et la liste affichent le tarif de rachat à quatre décimales. Le formulaire et l’édition rapide conservent la précision du tarif enregistré, même si Dolibarr limite les décimales affichées pour les montants. Aucune migration n’est nécessaire. Les décimales déjà perdues doivent être ressaisies.

@@ -1938,7 +1938,8 @@ class PowerPlant extends CommonObject
 			}
 
 			if (!$mybool) {
-				dol_print_error(null, "Failed to include file ".$file);
+				$langs->load("errors");
+				dol_print_error(null, $langs->trans("ErrorFileNotFound", dol_escape_htmltag($file)));
 				return '';
 			}
 
@@ -1955,11 +1956,12 @@ class PowerPlant extends CommonObject
 					return "";
 				}
 			} else {
-				print $langs->trans("Error")." ".$langs->trans("ClassNotFound").' '.$classname;
+				$langs->load("admin");
+				print $langs->trans("ClassNotFoundIntoPathWarning", dol_escape_htmltag($classname));
 				return "";
 			}
 		} else {
-			print $langs->trans("ErrorNumberingModuleNotSetup", $this->element);
+			print $langs->trans("PowerPlantNumberingNotConfigured");
 			return "";
 		}
 	}

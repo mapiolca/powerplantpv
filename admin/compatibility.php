@@ -53,13 +53,13 @@ require_once DOL_DOCUMENT_ROOT.'/core/lib/admin.lib.php';
 require_once '../lib/powerplantpv.lib.php';
 require_once '../class/powerplantpvcompatibility.class.php';
 
-$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv'));
+$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv', 'website'));
 
 if (empty($user->admin)) {
 	accessforbidden();
 }
 
-$title = $langs->trans('Compatibility');
+$title = $langs->trans('compatibility');
 $linkback = '<a href="'.DOL_URL_ROOT.'/admin/modules.php?search_keyword='.urlencode('powerplantpv').'">'.img_picto($langs->trans('BackToModuleList'), 'back', 'class="pictofixedwidth"').'<span class="hideonsmartphone">'.$langs->trans('BackToModuleList').'</span></a>';
 
 llxHeader('', $title, '', '', 0, 0, '', '', '', 'mod-powerplantpv page-admin');

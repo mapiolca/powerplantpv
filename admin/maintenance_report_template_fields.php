@@ -32,7 +32,7 @@ dol_include_once('/powerplantpv/class/powerplantpvreporttemplate.class.php');
 dol_include_once('/powerplantpv/class/powerplantpvreporttemplatefield.class.php');
 dol_include_once('/powerplantpv/class/powerplantpvreporttemplatefieldoption.class.php');
 
-$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv', 'other'));
+$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv', 'other', 'products'));
 powerplantpvReportTemplateAdminAccess();
 
 $form = new Form($db);
@@ -330,7 +330,7 @@ print_liste_field_titre('PowerPlantPVReportSection', $_SERVER['PHP_SELF'], 'fk_r
 print_liste_field_titre('Type', $_SERVER['PHP_SELF'], 'field_type', '', $param, '', $sortfield, $sortorder);
 print_liste_field_titre('Status', $_SERVER['PHP_SELF'], 'active', '', $param, 'class="center"', $sortfield, $sortorder);
 print_liste_field_titre('Position', $_SERVER['PHP_SELF'], 'position', '', $param, 'class="center"', $sortfield, $sortorder);
-print '<th class="center">'.$langs->trans('Actions').'</th>';
+print '<th class="center">'.$langs->trans('Action').'</th>';
 print '</tr>';
 $fieldTypes = powerplantpvReportTemplateTranslateOptions(powerplantpvReportTemplateFieldTypes());
 if ($resql) {
@@ -401,7 +401,7 @@ if ($selectedFieldId > 0 && $field->fetch($selectedFieldId) > 0 && (int) $field-
 	$sql = "SELECT rowid, code, label, label_en, active, position FROM ".$db->prefix()."powerplantpv_report_template_field_option WHERE entity = ".((int) $conf->entity)." AND fk_report_template_field = ".((int) $selectedFieldId)." ORDER BY position ASC, rowid ASC";
 	$resopt = $db->query($sql);
 	print '<table class="noborder centpercent">';
-	print '<tr class="liste_titre"><td>'.$langs->trans('Code').'</td><td>'.$langs->trans('Label').'</td><td class="center">'.$langs->trans('Status').'</td><td class="center">'.$langs->trans('Position').'</td><td class="center">'.$langs->trans('Actions').'</td></tr>';
+	print '<tr class="liste_titre"><td>'.$langs->trans('Code').'</td><td>'.$langs->trans('Label').'</td><td class="center">'.$langs->trans('Status').'</td><td class="center">'.$langs->trans('Position').'</td><td class="center">'.$langs->trans('Action').'</td></tr>';
 	$optCount = 0;
 	if ($resopt) {
 		while ($obj = $db->fetch_object($resopt)) {

@@ -92,7 +92,7 @@ dol_include_once('/powerplantpv/class/powerplant.class.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_powerplant.lib.php');
 
 // Load translation files required by the page
-$langs->loadLangs(array("powerplantpv@powerplantpv", "other", "agenda"));
+$langs->loadLangs(array("powerplantpv@powerplantpv", "other", "agenda", "commercial"));
 
 // Get parameters
 $id = GETPOSTINT('id');

@@ -49,7 +49,7 @@ require_once DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require_once '../lib/powerplantpv.lib.php';
 require_once '../lib/powerplantpv_attestation.lib.php';
 
-$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv'));
+$langs->loadLangs(array('admin', 'powerplantpv@powerplantpv', 'other'));
 
 $action = GETPOST('action', 'aZ09');
 $error = 0;
@@ -582,7 +582,7 @@ foreach ($pdfModels as $name => $data) {
 	if (!empty($module->type) && $module->type == 'pdf') {
 		$htmltooltip .= '<br>'.$langs->trans('Width').'/'.$langs->trans('Height').': '.((float) $module->page_largeur).'/'.((float) $module->page_hauteur);
 	}
-	$htmltooltip .= '<br>'.$langs->trans('Path').': core/modules/attestation/doc/'.$data['file'];
+	$htmltooltip .= '<br>'.$langs->trans('File').': core/modules/attestation/doc/'.$data['file'];
 	$htmltooltip .= '<br><br><u>'.$langs->trans('FeaturesSupported').':</u>';
 	$htmltooltip .= '<br>'.$langs->trans('Logo').': '.yn(!empty($module->option_logo), 1, 1);
 	$htmltooltip .= '<br>'.$langs->trans('MultiLanguage').': '.yn(!empty($module->option_multilang), 1, 1);

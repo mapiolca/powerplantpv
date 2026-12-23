@@ -150,7 +150,7 @@ $arrayfields = array(
 	't.date_attestation' => array('label' => 'AttestationDate', 'checked' => 1, 'enabled' => 1, 'position' => 60, 'csslist' => 'center'),
 	't.status' => array('label' => 'Status', 'checked' => 1, 'enabled' => 1, 'position' => 70, 'csslist' => 'center'),
 	't.date_signature' => array('label' => 'AttestationSigned', 'checked' => 1, 'enabled' => 1, 'position' => 80, 'csslist' => 'center'),
-	't.entity' => array('label' => 'Environment', 'checked' => ($showEnvironment ? 1 : 0), 'enabled' => ($showEnvironment ? 1 : 0), 'position' => 90, 'csslist' => 'center'),
+	't.entity' => array('label' => 'PowerPlantEnvironment', 'checked' => ($showEnvironment ? 1 : 0), 'enabled' => ($showEnvironment ? 1 : 0), 'position' => 90, 'csslist' => 'center'),
 	't.date_creation' => array('label' => 'DateCreation', 'checked' => 0, 'enabled' => 1, 'position' => 100, 'csslist' => 'center'),
 	't.tms' => array('label' => 'DateModification', 'checked' => 0, 'enabled' => 1, 'position' => 110, 'csslist' => 'center'),
 );
@@ -370,8 +370,8 @@ if ($massaction === 'predelete') {
 	}
 	$formconfirm = $form->formconfirm(
 		$_SERVER['PHP_SELF'].'?'.$param,
-		$langs->trans('ConfirmMassDelete'),
-		$langs->trans('ConfirmMassDeleteQuestion', count((array) $toselect)),
+		$langs->trans('ConfirmMassDeletion'),
+		$langs->trans('ConfirmMassDeletionQuestion', count((array) $toselect)),
 		'confirm_delete',
 		$formquestion,
 		0,

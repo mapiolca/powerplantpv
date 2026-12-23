@@ -64,7 +64,7 @@ dol_include_once('/powerplantpv/lib/powerplantpv_maintenance.lib.php');
 dol_include_once('/powerplantpv/lib/powerplantpv_powerplant.lib.php');
 dol_include_once('/powerplantpv/class/powerplantpvmaintenancescheduler.class.php');
 
-$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'companies', 'contracts', 'interventions'));
+$langs->loadLangs(array('powerplantpv@powerplantpv', 'other', 'companies', 'contracts', 'interventions', 'products'));
 
 $action = GETPOST('action', 'aZ09');
 $contextpage = 'maintenance_list';
@@ -163,7 +163,7 @@ $arrayfields = array(
 	'period' => array('label' => 'PowerPlantPVMaintenancePeriod', 'checked' => 1, 'enabled' => 1, 'position' => 70),
 	'last_intervention' => array('label' => 'PowerPlantPVMaintenanceIntervention', 'checked' => 1, 'enabled' => 1, 'position' => 80),
 	'status' => array('label' => 'PowerPlantPVMaintenanceListStatus', 'checked' => 1, 'enabled' => 1, 'position' => 90, 'csslist' => 'center'),
-	'entity' => array('label' => 'Environment', 'checked' => $showEnvironment ? 1 : 0, 'enabled' => $showEnvironment ? 1 : 0, 'position' => 100, 'csslist' => 'center'),
+	'entity' => array('label' => 'PowerPlantEnvironment', 'checked' => $showEnvironment ? 1 : 0, 'enabled' => $showEnvironment ? 1 : 0, 'position' => 100, 'csslist' => 'center'),
 );
 
 $param = '';

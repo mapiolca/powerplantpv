@@ -75,7 +75,7 @@ dol_include_once('/powerplantpv/class/powerplantpvmaintenancereminder.class.php'
  */
 
 // Translations
-$langs->loadLangs(array("admin", "cron", "powerplantpv@powerplantpv"));
+$langs->loadLangs(array("admin", "cron", "powerplantpv@powerplantpv", "other"));
 
 // Initialize a technical object to manage hooks of page. Note that conf->hooks_modules contains an array of hook context
 /** @var HookManager $hookmanager */
@@ -366,7 +366,7 @@ function powerplantpvPrintPowerPlantModelSettings($myTmpObjects, $dirmodels, $mo
 											if ($module->type == 'pdf') {
 												$htmltooltip .= '<br>'.$langs->trans("Width").'/'.$langs->trans("Height").': '.$module->page_largeur.'/'.$module->page_hauteur;
 											}
-											$htmltooltip .= '<br>'.$langs->trans("Path").': '.preg_replace('/^\//', '', $realpath).'/'.$file;
+											$htmltooltip .= '<br>'.$langs->trans("File").': '.preg_replace('/^\//', '', $realpath).'/'.$file;
 
 											$htmltooltip .= '<br><br><u>'.$langs->trans("FeaturesSupported").':</u>';
 											$htmltooltip .= '<br>'.$langs->trans("Logo").': '.yn($module->option_logo, 1, 1);

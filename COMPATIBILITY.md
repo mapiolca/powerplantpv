@@ -6,6 +6,14 @@ Copyright (C) 2026  Pierre Ardoin <developpeur@lesmetiersdubatiment.fr>
 
 Dolibarr v20.0.
 
+## Traductions et courriels de tickets (1.12.4)
+
+Pour les tickets portant le champ Centrale, le déclencheur de priorité 40 prépare les libellés en mémoire avant `TicketEmail` (priorité 50). Il écoute `TICKET_CREATE` et `TICKET_ASSIGNED`. Les codes sans traduction conservent leur libellé personnalisé. La liaison avec la centrale reste gérée à la priorité 99. Dolibarr conserve la gestion des envois.
+
+Contrôle local sous PHP 8.4.22 avec les sources de Dolibarr 20.0.0 à 24.0.0 et 25.0.0-alpha (`97f54083`), aux révisions fixées par la matrice de tests. Les tests utilisent les catalogues natifs. La simulation du courriel d’attribution utilise le gestionnaire de déclencheurs et le code de composition natifs, avec des objets de test et sans transport SMTP. Elle couvre l’attribution sur les six révisions et l’attribution à la création à partir de la v21. Les révisions 21.0.0 et 22.0.0 génèrent deux messages identiques à la création, avant comme après correction.
+
+L’aide du masque de numérotation utilise les codes de date intégrés à `GenericMaskCodes` sur les v20 et v21 et la clé distincte `GenericMaskCodes1` à partir de la v22.
+
 ## Tarif de rachat (1.12.3)
 
 Le module conserve le champ de type `price` et la colonne `double`. Seul le rendu en saisie utilise le type natif `real` pour éviter la troncature par `MAIN_MAX_DECIMALS_SHOWN`. La précision de stockage reste celle de la colonne existante.

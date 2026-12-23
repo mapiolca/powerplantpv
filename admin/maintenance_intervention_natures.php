@@ -224,7 +224,7 @@ print_liste_field_titre('PowerPlantPVRequiresReport', $_SERVER['PHP_SELF'], 'req
 print_liste_field_titre('Status', $_SERVER['PHP_SELF'], 'active', '', $param, 'class="center"', $sortfield, $sortorder);
 print '<th class="center">'.$langs->trans('PowerPlantPVActivationSwitch').'</th>';
 print_liste_field_titre('Position', $_SERVER['PHP_SELF'], 'position', '', $param, 'class="center"', $sortfield, $sortorder);
-print '<th class="center">'.$langs->trans('Actions').'</th>';
+print '<th class="center">'.$langs->trans('Action').'</th>';
 print '</tr>';
 if ($resql) {
 	$i = 0;

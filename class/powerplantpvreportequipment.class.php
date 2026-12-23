@@ -42,7 +42,7 @@ class PowerPlantPVReportEquipment extends PowerPlantPVReportGeneratedBase
 		'equipment_type' => array('type' => 'varchar(32)', 'label' => 'PowerPlantPVEquipmentType', 'enabled' => 1, 'position' => 50, 'notnull' => 0, 'visible' => 1),
 		'equipment_ref' => array('type' => 'varchar(128)', 'label' => 'Ref', 'enabled' => 1, 'position' => 60, 'notnull' => 0, 'visible' => 1),
 		'equipment_label' => array('type' => 'varchar(255)', 'label' => 'Label', 'enabled' => 1, 'position' => 61, 'notnull' => 0, 'visible' => 1),
-		'serial_number' => array('type' => 'varchar(128)', 'label' => 'SerialNumber', 'enabled' => 1, 'position' => 70, 'notnull' => 0, 'visible' => 1),
+		'serial_number' => array('type' => 'varchar(128)', 'label' => 'PowerPlantSerialNumber', 'enabled' => 1, 'position' => 70, 'notnull' => 0, 'visible' => 1),
 		'qty' => array('type' => 'double(24,8)', 'label' => 'Qty', 'enabled' => 1, 'position' => 80, 'notnull' => 0, 'visible' => 1),
 		'technical_key' => array('type' => 'varchar(255)', 'label' => 'Code', 'enabled' => 1, 'position' => 90, 'notnull' => 0, 'visible' => 1),
 		'equipment_position' => array('type' => 'varchar(255)', 'label' => 'PowerPlantPVEquipmentPosition', 'enabled' => 1, 'position' => 100, 'notnull' => 0, 'visible' => 1),

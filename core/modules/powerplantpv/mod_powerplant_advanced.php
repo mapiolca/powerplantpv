@@ -63,7 +63,7 @@ class mod_powerplant_advanced extends ModeleNumRefPowerPlant
 	{
 		global $db;
 
-		$langs->load("bills");
+		$langs->loadLangs(array("admin", "bills", "powerplantpv@powerplantpv"));
 
 		$form = new Form($db);
 
@@ -75,7 +75,10 @@ class mod_powerplant_advanced extends ModeleNumRefPowerPlant
 		$text .= '<table class="nobordernopadding centpercent">';
 
 		$tooltip = $langs->trans("GenericMaskCodes", $langs->transnoentities("PowerPlant"), $langs->transnoentities("PowerPlant"));
-		$tooltip .= $langs->trans("GenericMaskCodes1");
+		// Earlier versions include the date codes in GenericMaskCodes.
+		if (version_compare(DOL_VERSION, '22.0.0', '>=')) {
+			$tooltip .= $langs->trans("GenericMaskCodes1");
+		}
 		$tooltip .= '<br>';
 		$tooltip .= $langs->trans("GenericMaskCodes2");
 		$tooltip .= '<br>';
