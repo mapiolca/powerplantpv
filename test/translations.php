@@ -99,12 +99,21 @@ if ($formats['fr_FR'] !== $formats['en_US']) {
 	throw new RuntimeException('French and English keys or placeholders differ.');
 }
 
-$checkLabels = static function (Ticket $ticket, Translate $langs): void {
-	$severity = $langs->trans('TicketSeverityShortBLOCKING');
-	if ($severity === 'TicketSeverityShortBLOCKING' || $ticket->severity_label !== $severity
+// Raw dictionary labels on creation and expected text in the assignee's email.
+$severities = array(
+	'LOW' => array('raw' => 'Low', 'fr_FR' => 'Faible', 'en_US' => 'Low'),
+	'NORMAL' => array('raw' => 'Normal', 'fr_FR' => 'Normal', 'en_US' => 'Normal'),
+	'HIGH' => array('raw' => 'High', 'fr_FR' => 'Élevé', 'en_US' => 'High'),
+	'BLOCKING' => array('raw' => 'Critical / blocking', 'fr_FR' => 'Critique, bloquant', 'en_US' => 'Critical, Blocking'),
+	'CUSTOM_PV' => array('raw' => 'Support PV', 'fr_FR' => 'Support PV', 'en_US' => 'Support PV'),
+);
+
+$checkLabels = static function (Ticket $ticket, Translate $langs, string $code, string $expected): void {
+	$severity = html_entity_decode($ticket->severity_label, ENT_QUOTES, 'UTF-8');
+	if ($ticket->severity_code !== $code || $severity !== $expected
 		|| $ticket->type_label !== $langs->trans('TicketTypeShortOTHER')
 		|| $ticket->category_label !== 'Support PV') {
-		throw new RuntimeException("Invalid ticket dictionary labels in $langs->defaultlang");
+		throw new RuntimeException("Invalid ticket labels for $code in $langs->defaultlang (severity $severity)");
 	}
 };
 
@@ -115,22 +124,26 @@ foreach (array('fr_FR', 'en_US') as $locale) {
 			$langs = new Translate('', $conf);
 			$langs->defaultlang = $locale;
 			$langs->load('main', 0, 0, '', 1);
-			$ticket = new Ticket($db);
-			$ticket->array_options = array($key => $value, 'options_other' => '0');
-			$ticket->severity_code = 'BLOCKING';
-			$ticket->severity_label = 'Critical / blocking';
-			$ticket->type_code = 'OTHER';
-			$ticket->type_label = 'Other';
-			$ticket->category_code = 'CUSTOM';
-			$ticket->category_label = 'Support PV';
-			$expected = $ticket->array_options;
+			$template = new Ticket($db);
+			$template->array_options = array($key => $value, 'options_other' => '0');
+			$template->type_code = 'OTHER';
+			$template->type_label = 'Other';
+			$template->category_code = 'CUSTOM';
+			$template->category_label = 'Support PV';
+			$expected = $template->array_options;
 			if ($value !== 42 && $value !== '42') {
 				unset($expected[$key]);
 			}
-			$result = $trigger->runTrigger($action, $ticket, $user, $langs, $conf);
-			$checkLabels($ticket, $langs);
-			if ($result !== 0 || $ticket->array_options !== $expected || $langs->trans($key) === $key) {
-				throw new RuntimeException("Invalid ticket labels or values for $action in $locale");
+			foreach ($severities as $code => $labels) {
+				$ticket = clone $template;
+				$ticket->severity_code = $code;
+				// Exercise missing labels too, especially NORMAL which reads the same in both languages.
+				$ticket->severity_label = ($value === 42 && $code !== 'CUSTOM_PV') ? '' : $labels['raw'];
+				$result = $trigger->runTrigger($action, $ticket, $user, $langs, $conf);
+				$checkLabels($ticket, $langs, $code, $labels[$locale]);
+				if ($result !== 0 || $ticket->array_options !== $expected || $langs->trans($key) === $key) {
+					throw new RuntimeException("Invalid ticket labels or values for $action in $locale");
+				}
 			}
 		}
 	}
